@@ -2,7 +2,7 @@
 
 ![Glass Tetris Preview](preview.png)
 
-A modern, frosted-glass mini Tetris desktop widget built as a native **Omarchy Shell (`omarchy-shell`)** service plugin. It pins directly onto your Wayland desktop behind your windows (`WlrLayer.Bottom`), supports real Hyprland backdrop blur, stays fully controllable right on the desktop, and includes customizable glass themes, two sizes, and optional crystalline sound effects.
+A modern, frosted-glass mini Tetris desktop widget built as a native **Omarchy Shell (`omarchy-shell`)** service plugin. It pins directly onto your Wayland desktop behind your windows (`WlrLayer.Bottom`), supports real Hyprland backdrop blur, stays fully controllable right on the desktop, and includes customizable glass themes, two sizes, crystalline sound effects, and Audioflo, a live pulse that gets busier and louder as you play faster.
 
 ## Features
 
@@ -11,6 +11,7 @@ A modern, frosted-glass mini Tetris desktop widget built as a native **Omarchy S
 - **Modern Guideline Tetris** — 7-bag randomizer, SRS rotation with wall kicks, ghost landing preview, Hold piece, 3-piece Next queue, lock delay, combos, Back-to-Back Tetris bonuses, and persistent high score.
 - **Two Sizes** — switch between **Mini** (`296 × 480`) and **Large** (`390 × 616`) right from the style drawer.
 - **Crystalline Sound Effects** — 9 lightweight synthesized glass audio cues via `QtMultimedia`, **muted by default** (zero audio streams until unmuted).
+- **Audioflo** — live music from SuperCollider. Key taps, falling pieces, locks, and line clears drive the rhythm and the volume. Pause, close, or click away and it fades out.
 - **Full Desktop Control** — click the widget to focus keyboard controls (auto-pauses when you click another window), drag the header bar anywhere on screen, use the tactile bottom mouse buttons, or close (`✕`) and reopen anytime.
 
 ## Installation
@@ -18,10 +19,18 @@ A modern, frosted-glass mini Tetris desktop widget built as a native **Omarchy S
 Install directly with the Omarchy CLI:
 
 ```bash
-omarchy plugin add https://github.com/tonydeagle/omarchy-glass-tetris.git --enable
+omarchy plugin add https://github.com/lukejmorrison/glasstetris.git --enable
 ```
 
 > **Note:** If the widget does not appear immediately after enabling, reload or restart the shell with `omarchy restart shell`.
+
+Live music needs SuperCollider. Install it once with:
+
+```bash
+omarchy pkg add supercollider
+```
+
+This fork keeps the original game by [tonydeagle](https://github.com/tonydeagle/omarchy-glass-tetris) and adds Audioflo.
 
 ### Enable Frosted Glass Blur (Recommended)
 

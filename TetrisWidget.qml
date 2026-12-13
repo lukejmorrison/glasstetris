@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
@@ -140,6 +141,41 @@ PanelWindow {
     audioLoader.item.play(kind)
   }
 
+  // Live music. Trigger rate (keys, falling pieces) drives pitch density and volume.
+  Process {
+    id: audioflo
+    command: ["/usr/bin/python3", "-u", win.audiofloBridgePath()]
+    stdinEnabled: true
+    running: win.widgetVisible && win.soundEnabled
+    onRunningChanged: {
+      if (running && win.gamePhase === "playing") win.audioTrigger("go")
+    }
+    onExited: function(exitCode) {
+      if (win.widgetVisible && win.soundEnabled)
+        audiofloRestart.restart()
+    }
+  }
+
+  Timer {
+    id: audiofloRestart
+    interval: 1500
+    repeat: false
+    onTriggered: audioflo.running = Qt.binding(function() { return win.widgetVisible && win.soundEnabled })
+  }
+
+  function audiofloBridgePath() {
+    var url = Qt.resolvedUrl("audioflo/bridge.py").toString()
+    if (url.indexOf("file://") === 0)
+      url = decodeURIComponent(url.substring(7))
+    return url
+  }
+
+  function audioTrigger(kind) {
+    if (!soundEnabled || !audioflo.running) return
+    var level = currentLevel || 1
+    audioflo.write(kind + " " + level + " " + Engine.dropIntervalMs(level) + "\n")
+  }
+
   function toggleSound() {
     var next = !soundEnabled
     settingsModified({ soundEnabled: next })
@@ -196,6 +232,7 @@ PanelWindow {
       win.lockMoves = 0
       if (prevPhase !== "gameover" && win.game.phase === "gameover") {
         win.playSfx("gameover")
+        win.audioTrigger("stop")
       }
       win.syncAndPaint()
     }
@@ -289,6 +326,7 @@ PanelWindow {
     if (game && game.phase === "playing") {
       game.phase = "paused"
       lockTimer.stop()
+      audioTrigger("stop")
       syncAndPaint()
     }
     keyCatcher.focus = false
@@ -319,6 +357,7 @@ PanelWindow {
     lockMoves = 0
     if (res && res.cleared > 0) {
       playSfx(res.cleared >= 4 ? "tetris" : "clear")
+      audioTrigger("clear")
       if (game.level > prevLevel) levelUpSfxTimer.restart()
       triggerBanner(game.lastBanner)
       clearFlashProgress = 0
@@ -326,10 +365,13 @@ PanelWindow {
       clearFinishTimer.restart()
     } else if (prevPhase !== "gameover" && game.phase === "gameover") {
       playSfx("gameover")
+      audioTrigger("stop")
     } else if (wasHardDrop) {
       playSfx("drop")
+      audioTrigger("drop")
     } else if (res && res.locked) {
       playSfx("lock")
+      audioTrigger("lock")
     }
     syncAndPaint()
   }
@@ -355,6 +397,7 @@ PanelWindow {
     if (!game || game.phase !== "playing" || game.clearingRows.length > 0) return
     var moved = Engine.move(game, 0, 1)
     if (moved) {
+      audioTrigger("fall")
       checkGroundLock(false)
       syncAndPaint()
     } else {
@@ -382,6 +425,7 @@ PanelWindow {
     }
     gravityTimer.restart()
     syncAndPaint()
+    audioTrigger("go")
   }
 
   function actionTogglePause() {
@@ -390,15 +434,18 @@ PanelWindow {
     if (game.phase === "playing") {
       game.phase = "paused"
       lockTimer.stop()
+      audioTrigger("stop")
     } else if (game.phase === "paused" || game.phase === "ready") {
       styleDrawerOpen = false
       game = Engine.startGame(game)
       gravityTimer.restart()
+      audioTrigger("go")
     } else if (game.phase === "gameover") {
       styleDrawerOpen = false
       game = Engine.restartGame(win.currentBest)
       lockMoves = 0
       gravityTimer.restart()
+      audioTrigger("go")
     }
     syncAndPaint()
   }
@@ -412,6 +459,7 @@ PanelWindow {
     lockMoves = 0
     gravityTimer.restart()
     syncAndPaint()
+    audioTrigger("go")
   }
 
   function actionMove(dx, dy) {
@@ -420,6 +468,7 @@ PanelWindow {
     if (game.phase !== "playing") return
     if (Engine.move(game, dx, dy)) {
       if (dx !== 0) playSfx("move")
+      audioTrigger("key")
       checkGroundLock(dy === 0)
       syncAndPaint()
     }
@@ -431,6 +480,7 @@ PanelWindow {
     if (game.phase !== "playing") return
     if (Engine.rotate(game, dir)) {
       playSfx("rotate")
+      audioTrigger("key")
       checkGroundLock(true)
       syncAndPaint()
     }
@@ -458,7 +508,9 @@ PanelWindow {
     if (game.phase !== "playing") return
     var prevPhase = game.phase
     if (Engine.hold(game)) {
-      playSfx(prevPhase !== "gameover" && game.phase === "gameover" ? "gameover" : "hold")
+      var ended = prevPhase !== "gameover" && game.phase === "gameover"
+      playSfx(ended ? "gameover" : "hold")
+      audioTrigger(ended ? "stop" : "key")
       lockTimer.stop()
       lockMoves = 0
       syncAndPaint()
@@ -476,6 +528,7 @@ PanelWindow {
     if (game && game.phase === "playing") {
       game.phase = "paused"
       lockTimer.stop()
+      audioTrigger("stop")
       syncAndPaint()
     }
     keyCatcher.focus = false
@@ -579,6 +632,7 @@ PanelWindow {
           if (!activeFocus && win.game && win.game.phase === "playing") {
             win.game.phase = "paused"
             lockTimer.stop()
+            win.audioTrigger("stop")
             win.syncAndPaint()
           }
         }
