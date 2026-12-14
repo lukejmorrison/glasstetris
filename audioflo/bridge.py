@@ -138,6 +138,7 @@ def start_sclang():
         cmd = ["pw-jack", *cmd]
     env = os.environ.copy()
     env["QT_QPA_PLATFORM"] = "offscreen"
+    env["AUDIOFLO_BRIDGE_PID"] = str(os.getpid())
     log("start " + " ".join(cmd))
     proc = subprocess.Popen(
         cmd,
