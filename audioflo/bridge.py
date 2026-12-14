@@ -177,11 +177,10 @@ def shutdown(signum=None, frame=None):
 last_log = 0.0
 
 
-def dispatch(line):
-    global last_log
+def parse_line(line):
     parts = line.split()
     if not parts:
-        return
+        return None
     kind = parts[0][:16]
     try:
         level = float(parts[1]) if len(parts) > 1 else 1.0
@@ -191,6 +190,15 @@ def dispatch(line):
         interval = float(parts[2]) if len(parts) > 2 else 780.0
     except ValueError:
         interval = 780.0
+    return kind, level, interval
+
+
+def dispatch(line):
+    global last_log
+    parsed = parse_line(line)
+    if parsed is None:
+        return
+    kind, level, interval = parsed
     now = time.time()
     if kind in ("stop", "go") or (now - last_log) >= 0.5:
         log("trig %s level=%g interval=%g" % (kind, level, interval))
