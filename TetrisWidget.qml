@@ -141,7 +141,7 @@ PanelWindow {
     audioLoader.item.play(kind)
   }
 
-  // Glassline. Drop interval sets the tempo; trigger rate pushes tempo and volume.
+  // Glassline synthwave. Drop interval sets the tempo; trigger rate pushes tempo and volume.
   Process {
     id: audioflo
     command: ["/usr/bin/python3", "-u", win.audiofloBridgePath()]

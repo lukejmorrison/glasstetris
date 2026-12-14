@@ -11,7 +11,7 @@ import os
 HERE = os.path.dirname(os.path.abspath(__file__))
 SEQ_PATH = os.path.join(HERE, "theme.seq")
 
-VOICES = ("lead", "pulse", "bass", "noise")
+VOICES = ("lead", "pad", "bass", "drum")
 _INT_KEYS = ("loopSteps", "levelB")
 
 

@@ -1,4 +1,4 @@
-"""Glassline stays on the game's clock, and it is not an existing Tetris tune."""
+"""Glassline stays on the game's clock. The hook is original and in D minor."""
 
 import os
 import subprocess
@@ -29,7 +29,7 @@ class ThemeScoreTest(unittest.TestCase):
 
     def test_four_voices_and_level_unlock(self):
         voices = self.theme["voices"]
-        for name in ("lead", "pulse", "bass", "noise", "leadB", "pulseB", "bassB", "noiseB"):
+        for name in ("lead", "pad", "bass", "drum", "leadB", "padB", "bassB", "drumB"):
             self.assertIn(name, voices)
             self.assertTrue(voices[name])
         self.assertEqual(self.theme["loopSteps"], 128)
@@ -45,14 +45,14 @@ class ThemeScoreTest(unittest.TestCase):
                 self.assertGreaterEqual(start, 0)
                 self.assertGreaterEqual(dur, 1)
                 self.assertLessEqual(start + dur, loop)
-                if name.startswith("noise"):
+                if name.startswith("drum"):
                     self.assertIn(int(ev[1]), (0, 1, 2))
                 else:
                     self.assertGreaterEqual(ev[1], 24)
                     self.assertLessEqual(ev[1], 108)
-                if name.startswith("lead") or name.startswith("pulse"):
-                    self.assertIn(ev[3], (0.125, 0.25, 0.5, 0.75))
                 spans.append((start, start + dur))
+            if name.startswith("pad"):
+                continue
             spans.sort()
             for left, right in zip(spans, spans[1:]):
                 self.assertLessEqual(left[1], right[0], name)
@@ -61,9 +61,13 @@ class ThemeScoreTest(unittest.TestCase):
         lead = self.theme["voices"]["lead"]
         pitches = [int(ev[1]) for ev in lead]
         intervals = [b - a for a, b in zip(pitches, pitches[1:])]
-        self.assertEqual(intervals[:6], [2, 3, 4, -2, -2, -3])
+        minor = {0, 2, 4, 5, 7, 9, 10}
+        self.assertEqual(intervals[:6], [3, 2, 3, -1, -2, -5])
         self.assertEqual(pitches[:7], pitches[14:21])
         self.assertGreater(max(pitches[21:28]), max(pitches[:7]))
+        self.assertEqual(pitches[-1], 62)
+        for midi in pitches:
+            self.assertIn(midi % 12, minor)
         for banned in FORBIDDEN:
             self.assertFalse(_contains(intervals, banned))
 
@@ -77,8 +81,8 @@ class ThemeScoreTest(unittest.TestCase):
         low = list(theme.iter_notes(self.theme, 64, 1))
         high = list(theme.iter_notes(self.theme, 64, 5))
         self.assertEqual(low[0][0], "lead")
-        self.assertEqual(int(low[0][1][1]), 82)
-        self.assertEqual(int(high[0][1][1]), 89)
+        self.assertEqual(int(low[0][1][1]), 77)
+        self.assertEqual(int(high[0][1][1]), 81)
 
     def test_faster_play_shortens_the_step(self):
         slow = theme.step_seconds(780, 0, self.theme)
@@ -118,7 +122,7 @@ class PreviewRenderTest(unittest.TestCase):
         self.assertEqual(levels[0], 1)
         self.assertLess(levels[0], levels[-1])
 
-    def test_opening_lead_is_f5(self):
+    def test_opening_lead_is_a4(self):
         sr = render_preview.SR
         pcm = render_preview.render_pcm(
             self.theme, ((1, 1, 0),), voices=("lead",), max_seconds=0.32,
@@ -127,9 +131,9 @@ class PreviewRenderTest(unittest.TestCase):
         window = np.hanning(len(seg))
         spec = np.abs(np.fft.rfft(seg * window))
         freqs = np.fft.rfftfreq(len(seg), 1.0 / sr)
-        band = (freqs >= 620.0) & (freqs <= 780.0)
+        band = (freqs >= 390.0) & (freqs <= 510.0)
         peak = float(freqs[band][int(spec[band].argmax())])
-        self.assertAlmostEqual(peak, 698.46, delta=12.0)
+        self.assertAlmostEqual(peak, 440.0, delta=12.0)
         self.assertGreater(float(np.sqrt(np.mean(pcm ** 2))), 0.01)
 
 
@@ -145,9 +149,12 @@ class EngineClockTest(unittest.TestCase):
             "intervalSlow",
             "driveBoost",
             "levelB",
-            "af_pulse",
-            "af_tri",
-            "af_noise",
+            "af_lead",
+            "af_pad",
+            "af_bass",
+            "af_kick",
+            "af_snare",
+            "Saw.ar",
             "/audioflo",
             "60 / rate / 4",
         ):

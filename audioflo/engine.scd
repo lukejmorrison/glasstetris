@@ -1,4 +1,4 @@
-// Audioflo plays Glassline, an original 4-voice chiptune.
+// Audioflo plays Glassline, an original D-minor synthwave theme.
 // Each line from the bridge is an OSC message /audioflo kind level intervalMs.
 // intervalMs is the drop clock. Trigger rate nudges tempo and volume.
 // From levelB, bars 5-8 use the B voices. stop pauses; go restarts the hook.
@@ -103,29 +103,63 @@ s.options.hardwareBufferSize = 256;
 s.options.maxNodes = 1024;
 
 s.waitForBoot({
-	SynthDef(\af_pulse, {
-		arg out = 0, freq = 440, amp = 0.1, dur = 0.2, duty = 0.25, pan = 0;
-		var hold = (dur - 0.014).max(0.008);
-		var env = EnvGen.kr(Env.linen(0.004, hold, 0.01), doneAction: 2);
-		var tone = Pulse.ar(freq, duty.clip(0.05, 0.95));
-		Out.ar(out, Pan2.ar(tone * env * amp, pan));
+	SynthDef(\af_lead, {
+		arg out = 0, freq = 440, amp = 0.12, dur = 0.4, pan = -0.12;
+		var hold = (dur - 0.04).max(0.03);
+		var body = EnvGen.kr(Env.linen(0.012, hold, 0.06));
+		var life = EnvGen.kr(Env.linen(0.001, hold + 0.62, 0.05), doneAction: 2);
+		var saw = Saw.ar(freq) + (Saw.ar(freq * 1.007) * 0.75);
+		var filtered = RLPF.ar(saw, (freq * 5).clip(900, 4200), 0.32);
+		var chorus = DelayC.ar(filtered, 0.03, LFTri.kr(0.28).range(0.007, 0.016));
+		var dry = (filtered + chorus) * 0.5 * body;
+		var echo = CombC.ar(dry, 0.5, 0.18, 0.55);
+		var sig = (dry * 0.82) + (echo * 0.48);
+		Out.ar(out, Pan2.ar(sig * life * amp, pan));
 	}).add;
 
-	SynthDef(\af_tri, {
-		arg out = 0, freq = 110, amp = 0.12, dur = 0.12;
-		var hold = (dur - 0.01).max(0.008);
-		var env = EnvGen.kr(Env.linen(0.001, hold, 0.008), doneAction: 2);
-		var tone = LFTri.ar(freq);
-		Out.ar(out, Pan2.ar(tone * env * amp, 0));
+	SynthDef(\af_pad, {
+		arg out = 0, freq = 146, amp = 0.06, dur = 1.2;
+		var hold = (dur - 0.28).max(0.12);
+		var env = EnvGen.kr(Env.linen(0.16, hold, 0.32), doneAction: 2);
+		var saws = Mix(Saw.ar(freq * [0.992, 0.997, 1, 1.004, 1.009])) * 0.22;
+		var cutoff = SinOsc.kr(0.15).range(190, 920);
+		var tone = RLPF.ar(saws, cutoff, 0.42);
+		Out.ar(out, (tone * env * amp) ! 2);
 	}).add;
 
-	SynthDef(\af_noise, {
-		arg out = 0, kind = 2, amp = 0.08;
-		var idx = kind.round.clip(0, 2);
-		var decay = Select.kr(idx, [0.05, 0.11, 0.02]);
-		var cutoff = Select.kr(idx, [320, 2200, 6500]);
-		var env = EnvGen.kr(Env.perc(0.001, decay), doneAction: 2);
-		var tone = LPF.ar(WhiteNoise.ar, cutoff);
+	SynthDef(\af_bass, {
+		arg out = 0, freq = 73, amp = 0.16, dur = 0.12;
+		var decay = (dur * 0.92).max(0.03);
+		var env = EnvGen.kr(Env.perc(0.003, decay), doneAction: 2);
+		var eg = EnvGen.kr(Env.perc(0.002, decay * 0.65));
+		var tone = RLPF.ar(Saw.ar(freq), (eg * 1500) + 110, 0.26);
+		Out.ar(out, (tone * env * amp) ! 2);
+	}).add;
+
+	SynthDef(\af_kick, {
+		arg out = 0, amp = 0.4;
+		var env = EnvGen.kr(Env.perc(0.001, 0.24), doneAction: 2);
+		var pitch = (EnvGen.kr(Env.perc(0.001, 0.09)) * 110) + 46;
+		var body = SinOsc.ar(pitch);
+		var click = HPF.ar(WhiteNoise.ar, 1800) * EnvGen.kr(Env.perc(0.001, 0.012));
+		Out.ar(out, (((body * 0.92) + (click * 0.22)) * env * amp) ! 2);
+	}).add;
+
+	SynthDef(\af_snare, {
+		arg out = 0, amp = 0.26;
+		var nEnv = EnvGen.kr(Env.perc(0.001, 0.1));
+		var noise = BPF.ar(WhiteNoise.ar, 1680, 0.55) + (HPF.ar(WhiteNoise.ar, 4200) * 0.35);
+		var body = SinOsc.ar(188) * EnvGen.kr(Env.perc(0.001, 0.07));
+		var dry = (noise * nEnv) + (body * 0.35);
+		var room = Mix(CombC.ar(dry, 0.06, [0.029, 0.037, 0.044], 0.35));
+		var gate = EnvGen.kr(Env([0, 1, 1, 0], [0.004, 0.16, 0.018]), doneAction: 2);
+		Out.ar(out, (((dry * 0.62) + (room * gate)) * amp) ! 2);
+	}).add;
+
+	SynthDef(\af_hat, {
+		arg out = 0, amp = 0.05;
+		var env = EnvGen.kr(Env.perc(0.001, 0.028), doneAction: 2);
+		var tone = HPF.ar(WhiteNoise.ar, 7200);
 		Out.ar(out, (tone * env * amp) ! 2);
 	}).add;
 
@@ -142,32 +176,38 @@ s.waitForBoot({
 		var master;
 		master = ~smooth.linlin(0.4, 12, 0.35, 1).clip(0.28, 1);
 		~notesAt.(\lead, step).do { |ev|
-			Synth(\af_pulse, [
+			Synth(\af_lead, [
 				\freq, ev[1].midicps,
-				\amp, master * 0.24,
+				\amp, master * 0.22,
 				\dur, dur * ev[2],
-				\duty, ev[3] ? 0.25,
-				\pan, -0.08
+				\pan, -0.12
 			]);
 		};
-		~notesAt.(\pulse, step).do { |ev|
-			Synth(\af_pulse, [
+		~notesAt.(\pad, step).do { |ev|
+			Synth(\af_pad, [
 				\freq, ev[1].midicps,
-				\amp, master * 0.07,
-				\dur, dur * ev[2],
-				\duty, ev[3] ? 0.5,
-				\pan, 0.12
-			]);
-		};
-		~notesAt.(\bass, step).do { |ev|
-			Synth(\af_tri, [
-				\freq, ev[1].midicps,
-				\amp, master * 0.11,
+				\amp, master * 0.08,
 				\dur, dur * ev[2]
 			]);
 		};
-		~notesAt.(\noise, step).do { |ev|
-			Synth(\af_noise, [\kind, ev[1], \amp, master * 0.08]);
+		~notesAt.(\bass, step).do { |ev|
+			Synth(\af_bass, [
+				\freq, ev[1].midicps,
+				\amp, master * 0.13,
+				\dur, dur * ev[2]
+			]);
+		};
+		~notesAt.(\drum, step).do { |ev|
+			var kind = ev[1].round.asInteger;
+			if (kind == 0) {
+				Synth(\af_kick, [\amp, master * 0.2]);
+			} {
+				if (kind == 1) {
+					Synth(\af_snare, [\amp, master * 0.16]);
+				} {
+					Synth(\af_hat, [\amp, master * 0.05]);
+				};
+			};
 		};
 	};
 
