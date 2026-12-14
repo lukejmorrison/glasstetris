@@ -106,7 +106,7 @@ EOF
 |---|---|---|
 | Move Left / Right | `←` / `→` or `A` / `D` | `◀` / `▶` |
 | Soft Drop | `↓` / `S` | `▼` |
-| Rotate CW / CCW | `↑` / `W` / `X` · `Z` | `↻` |
+| Rotate CW / CCW | `↑` / `W` / `X` · `Z` | `↺` / `↻` |
 | Hard Drop | `Space` | `⤓` |
 | Hold Piece | `C` / `Shift` | `HOLD` or Hold box |
 | Pause / Resume | `P` / `Enter` | `▶` / `❚❚` |
