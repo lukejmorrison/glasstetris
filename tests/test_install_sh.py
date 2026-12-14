@@ -347,6 +347,59 @@ class InstallShTest(unittest.TestCase):
         self.assertNotIn("SUDO_STUB", stub_log)
         self.assertNotIn("PACMAN_STUB", stub_log)
 
+    def test_detached_head_refuses_and_leaves_head_unchanged(self):
+        self.run_install()
+        detached_sha = self._git("rev-parse", "HEAD")
+        subprocess.check_call(["git", "checkout", "--detach", "HEAD"], cwd=self.dest)
+        result = self.run_install()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("detached HEAD", result.stderr + result.stdout)
+        self.assertEqual(self._git("rev-parse", "HEAD"), detached_sha)
+        self.assertEqual(self._git("branch", "--show-current"), "")
+
+    def test_wrong_glasstetris_upstream_url_refuses(self):
+        self.run_install()
+        other_bare = os.path.join(self._work, "other-upstream.git")
+        subprocess.check_call(["git", "init", "--bare", other_bare])
+        subprocess.check_call(["git", "remote", "remove", "origin"], cwd=self.dest)
+        subprocess.check_call(
+            ["git", "remote", "add", "glasstetris-upstream", other_bare], cwd=self.dest
+        )
+        result = self.run_install()
+        self.assertNotEqual(result.returncode, 0)
+        combined = result.stderr + result.stdout
+        self.assertIn("glasstetris-upstream", combined)
+        self.assertIn("installer expects", combined)
+
+    def test_untracked_file_blocks_fast_forward_and_stays_intact(self):
+        self.run_install()
+        blocking = os.path.join(self.dest, "BLOCK_FF.txt")
+        with open(blocking, "w", encoding="utf-8") as handle:
+            handle.write("untracked-local\n")
+        upstream_file = os.path.join(self.content, "BLOCK_FF.txt")
+        with open(upstream_file, "w", encoding="utf-8") as handle:
+            handle.write("from-upstream\n")
+        subprocess.check_call(["git", "add", "BLOCK_FF.txt"], cwd=self.content)
+        subprocess.check_call(
+            [
+                "git",
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=t@test",
+                "commit",
+                "-m",
+                "add block",
+            ],
+            cwd=self.content,
+        )
+        subprocess.check_call(["git", "push", "origin", "main"], cwd=self.content)
+        result = self.run_install()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Could not fast-forward", result.stderr + result.stdout)
+        with open(blocking, encoding="utf-8") as handle:
+            self.assertEqual(handle.read(), "untracked-local\n")
+
 
 if __name__ == "__main__":
     unittest.main()

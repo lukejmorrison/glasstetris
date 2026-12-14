@@ -20,6 +20,8 @@ Override defaults with environment variables:
 | `GLASSTETRIS_DIR` | `~/.config/omarchy/plugins/tonydeagle.tetris` | Install directory |
 | `GLASSTETRIS_BRANCH` | `main` | Branch to track |
 
+The script asks for your sudo password only to install SuperCollider; set `GLASSTETRIS_SKIP_SC=1` to skip that step.
+
 Set `GLASSTETRIS_SKIP_SC=1` to skip the SuperCollider install step and print the manual command instead:
 
 ```bash

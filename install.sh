@@ -45,7 +45,11 @@ require_git() {
 
 tracked_changes_in() {
   local dir="$1"
-  [[ -n "$(git -C "$dir" status --porcelain --untracked-files=no)" ]]
+  local out
+  if ! out="$(git -C "$dir" status --porcelain --untracked-files=no)"; then
+    die "git status failed in $dir; not updating"
+  fi
+  [[ -n "$out" ]]
 }
 
 find_fetch_remote() {
@@ -59,7 +63,7 @@ find_fetch_remote() {
   fi
   while IFS= read -r name; do
     [[ -z "$name" ]] && continue
-    fetch_url="$(git -C "$dir" remote get-url "$name")"
+    fetch_url="$(git -C "$dir" remote get-url "$name" 2>/dev/null)" || continue
     if repo_urls_match "$fetch_url" "$url"; then
       printf '%s' "$name"
       return 0
@@ -143,7 +147,7 @@ enable_plugin() {
     set -e
     if [[ "$enable_status" -eq 0 ]]; then
       printf '%s\n' "$enable_out"
-    elif printf '%s' "$enable_out" | grep -qi 'already'; then
+    elif printf '%s' "$enable_out" | grep -qi 'already enabled'; then
       log "Plugin already enabled"
       printf '%s\n' "$enable_out"
     else
