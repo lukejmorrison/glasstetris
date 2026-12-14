@@ -84,12 +84,6 @@ Item {
     return x < r.x + r.w && x + w > r.x && y < r.y + r.h && y + h > r.y
   }
 
-  function fitsOnScreen(x, y) {
-    var tw = tip.width
-    var th = tip.height
-    return x >= 2 && y >= 2 && x + tw <= host.width - 2 && y + th <= host.height - 2
-  }
-
   function pickPlacement(candidates, board) {
     for (var i = 0; i < candidates.length; i++) {
       var c = candidates[i]

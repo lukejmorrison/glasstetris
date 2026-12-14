@@ -946,8 +946,12 @@ PanelWindow {
                 width: win.headerBtnW; height: win.headerBtnH; radius: 7
 
                 Accessible.role: Accessible.Button
-                Accessible.name: win.gamePhase === "playing" ? "Pause game" : "Resume game"
-                Accessible.description: "Pause or resume the current game"
+                Accessible.name: win.gamePhase === "playing"
+                  ? "Pause game"
+                  : (win.gamePhase === "gameover" ? "Restart game" : "Resume game")
+                Accessible.description: win.gamePhase === "gameover"
+                  ? "Start a new game after game over"
+                  : "Pause or resume the current game"
                 color: pauseArea.containsMouse
                   ? Util.alpha(win.accentColor, 0.22)
                   : Qt.rgba(1, 1, 1, 0.07)
@@ -973,7 +977,13 @@ PanelWindow {
                 TooltipBinder {
                   tooltipHost: tooltipLayer
                   anchor: pauseBtn
-                  text: (win.gamePhase === "playing" ? "Pause" : "Resume") + " (P)"
+                  text: {
+                    if (win.gamePhase === "playing")
+                      return "Pause (P or Enter)"
+                    if (win.gamePhase === "gameover")
+                      return "Restart (P or Enter)"
+                    return "Resume (P or Enter)"
+                  }
                   above: true
                   mouseArea: pauseArea
                 }
@@ -1225,16 +1235,6 @@ PanelWindow {
                 }
               }
 
-              TooltipBinder {
-                tooltipHost: tooltipLayer
-                anchor: boardWell
-                text: win.gamePhase === "playing"
-                  ? "Focus game board"
-                  : "Focus and play (P)"
-                above: true
-                mouseArea: boardMouse
-              }
-
               // Floating Line-Clear Score Banner
               Rectangle {
                 visible: win.bannerOpacity > 0.01
@@ -1340,7 +1340,7 @@ PanelWindow {
                       anchor: ctaBtn
                       text: win.gamePhase === "gameover"
                         ? "Play again (R)"
-                        : (win.gamePhase === "paused" ? "Resume (P)" : "Play (P)")
+                        : (win.gamePhase === "paused" ? "Resume (P or Enter)" : "Play (P or Enter)")
                       above: false
                       mouseArea: ctaMouse
                     }
@@ -1470,7 +1470,7 @@ PanelWindow {
                 TooltipBinder {
                   tooltipHost: tooltipLayer
                   anchor: holdCard
-                  text: "Hold piece (C)"
+                  text: "Hold piece (C or Shift)"
                   above: true
                   mouseArea: holdMouse
                 }
@@ -1625,12 +1625,12 @@ PanelWindow {
                 required property var modelData
                 readonly property string tipLabel: {
                   switch (modelData.id) {
-                  case "left": return "Move left (A)"
-                  case "down": return "Soft drop (S)"
-                  case "rot": return "Rotate (X)"
-                  case "right": return "Move right (D)"
+                  case "left": return "Move left (← or A)"
+                  case "down": return "Soft drop (↓ or S)"
+                  case "rot": return "Rotate clockwise (↑, W or X)"
+                  case "right": return "Move right (→ or D)"
                   case "drop": return "Hard drop (Space)"
-                  case "hold": return "Hold (C)"
+                  case "hold": return "Hold piece (C or Shift)"
                   default: return ""
                   }
                 }
@@ -2156,10 +2156,25 @@ PanelWindow {
       }
     }
 
-    TooltipHost {
-      id: tooltipLayer
-      anchors.fill: parent
-      z: 300
+  }
+
+  TooltipHost {
+    id: tooltipLayer
+    anchors.fill: parent
+    z: 10000
+    cardRoot: card
+    avoidRectSource: boardWell
+  }
+
+  Connections {
+    target: win
+    function onStyleDrawerOpenChanged() {
+      if (!win.styleDrawerOpen)
+        tooltipLayer.hideNow()
+    }
+    function onWidgetVisibleChanged() {
+      if (!win.widgetVisible)
+        tooltipLayer.hideNow()
     }
   }
 }
