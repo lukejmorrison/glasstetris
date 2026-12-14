@@ -212,6 +212,44 @@ enable_plugin() {
   fi
 }
 
+install_app_launcher_entry() {
+  local icon_dest="${HOME}/.local/share/icons/glass-tetris.svg"
+  local apps_dir="${HOME}/.local/share/applications"
+  local desktop_dest="${apps_dir}/glass-tetris.desktop"
+  local icon_src="${DEST}/assets/glass-tetris.svg"
+  local tmp_desktop
+
+  if [[ -f "$icon_src" ]]; then
+    mkdir -p "$(dirname "$icon_dest")"
+    cp -f "$icon_src" "$icon_dest"
+  else
+    warn "Icon not found at $icon_src; launcher entry will still be written"
+  fi
+
+  mkdir -p "$apps_dir"
+  tmp_desktop="$(mktemp "${apps_dir}/glass-tetris.desktop.XXXXXX")"
+  cat >"$tmp_desktop" <<EOF
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Glass Tetris
+Comment=Toggle the Glass Tetris Omarchy desktop widget
+Exec=omarchy-shell tonydeagle.tetris toggle
+Icon=${HOME}/.local/share/icons/glass-tetris.svg
+Terminal=false
+Categories=Game;
+Keywords=tetris;widget;desktop;glass;game;
+EOF
+  chmod 644 "$tmp_desktop"
+  mv -f "$tmp_desktop" "$desktop_dest"
+
+  if command -v update-desktop-database >/dev/null 2>&1; then
+    if ! update-desktop-database "$apps_dir" 2>/dev/null; then
+      warn "update-desktop-database failed for $apps_dir"
+    fi
+  fi
+}
+
 maybe_install_supercollider() {
   if [[ "${GLASSTETRIS_SKIP_SC:-}" == "1" ]]; then
     log "Skipping SuperCollider install (GLASSTETRIS_SKIP_SC=1)"
@@ -248,6 +286,7 @@ main() {
   require_git
   log "Glass Tetris installer (repo=$REPO_URL branch=$BRANCH dest=$DEST)"
   sync_plugin_sources
+  install_app_launcher_entry
   enable_plugin
   maybe_install_supercollider
   log "Done. Rerun this script anytime to update the plugin."
