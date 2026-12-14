@@ -15,6 +15,8 @@ PanelWindow {
   property string glassMode: "frosted" // clear | frosted | deep
   property string sizeMode: "mini"     // mini | large
   property bool soundEnabled: false    // muted by default
+  property string audioProfile: "pulse" // pulse | riff | rubber | glassline
+  onAudioProfileChanged: if (audioflo && audioflo.running) audioTrigger("go")
   property bool alwaysOnTop: false
   property int savedX: -1
   property int savedY: -1
@@ -141,7 +143,7 @@ PanelWindow {
     audioLoader.item.play(kind)
   }
 
-  // Glassline synthwave. Drop interval sets the tempo; trigger rate pushes tempo and volume.
+  // Live music. Trigger rate (keys, falling pieces) drives pitch density and volume.
   Process {
     id: audioflo
     command: ["/usr/bin/python3", "-u", win.audiofloBridgePath()]
@@ -170,10 +172,12 @@ PanelWindow {
     return url
   }
 
-  function audioTrigger(kind) {
+  function audioTrigger(kind, profile) {
+    var which = profile || audioProfile || "pulse"
+    if (which !== "pulse" && which !== "riff" && which !== "rubber" && which !== "glassline") which = "pulse"
     if (!soundEnabled || !audioflo.running) return
     var level = currentLevel || 1
-    audioflo.write(kind + " " + level + " " + Engine.dropIntervalMs(level) + "\n")
+    audioflo.write(kind + " " + level + " " + Engine.dropIntervalMs(level) + " " + which + "\n")
   }
 
   function toggleSound() {
@@ -357,7 +361,7 @@ PanelWindow {
     lockMoves = 0
     if (res && res.cleared > 0) {
       playSfx(res.cleared >= 4 ? "tetris" : "clear")
-      audioTrigger("clear")
+      audioTrigger(res.cleared >= 4 ? "tetris" : "clear")
       if (game.level > prevLevel) levelUpSfxTimer.restart()
       triggerBanner(game.lastBanner)
       clearFlashProgress = 0
@@ -1767,6 +1771,64 @@ PanelWindow {
                   anchors.fill: parent
                   cursorShape: Qt.PointingHandCursor
                   onClicked: win.toggleSound()
+                }
+              }
+            }
+          }
+
+          // Music profile. Pulse is the original rate-driven bed.
+          Column {
+            width: parent.width
+            spacing: 5
+
+            PlainText {
+              text: strings.t("music")
+              color: win.mutedColor
+              font.pixelSize: 9
+              font.bold: true
+              font.letterSpacing: 1.2
+            }
+
+            Row {
+              width: parent.width
+              spacing: 5
+
+              Repeater {
+                model: [
+                  { id: "pulse", label: strings.t("profilePulse") },
+                  { id: "riff", label: strings.t("profileRiff") },
+                  { id: "rubber", label: strings.t("profileRubber") },
+                  { id: "glassline", label: strings.t("profileGlassline") }
+                ]
+                delegate: Rectangle {
+                  required property var modelData
+                  readonly property bool selected: win.audioProfile === modelData.id
+                  width: Math.floor((parent.width - 15) / 4)
+                  height: 24
+                  radius: 8
+                  color: selected ? Util.alpha(win.accentColor, 0.26) : Qt.rgba(1, 1, 1, 0.07)
+                  border.width: 1
+                  border.color: selected ? win.accentColor : Qt.rgba(1, 1, 1, 0.13)
+
+                  PlainText {
+                    anchors.centerIn: parent
+                    width: parent.width - 6
+                    horizontalAlignment: Text.AlignHCenter
+                    fontSizeMode: Text.HorizontalFit
+                    minimumPixelSize: 7
+                    text: modelData.label
+                    color: win.textColor
+                    font.pixelSize: 10
+                    font.bold: selected
+                  }
+                  MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                      win.settingsModified({ audioProfile: modelData.id })
+                      win.audioTrigger("go", modelData.id)
+                    }
+                  }
                 }
               }
             }

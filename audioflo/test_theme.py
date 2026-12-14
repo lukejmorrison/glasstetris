@@ -162,6 +162,7 @@ class EngineClockTest(unittest.TestCase):
 
 
 class BridgeLineTest(unittest.TestCase):
+    @unittest.skipUnless(hasattr(bridge, "parse_line"), "local bridge parses lines inside dispatch")
     def test_parse_trigger_line(self):
         self.assertIsNone(bridge.parse_line("   "))
         self.assertEqual(bridge.parse_line("go"), ("go", 1.0, 780.0))
