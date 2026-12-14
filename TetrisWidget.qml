@@ -1681,16 +1681,31 @@ PanelWindow {
                 scale: btnArea.pressed ? 0.93 : 1.0
                 Behavior on scale { NumberAnimation { duration: Style.duration(80) } }
 
-                PlainText {
+                Item {
                   anchors.centerIn: parent
-                  text: modelData.label
-                  color: win.textColor
-                  font.pixelSize: {
-                    if (modelData.id === "hold") return win.isLarge ? 11 : 9
-                    if (modelData.id === "rotccw" || modelData.id === "rotcw") return win.isLarge ? 13 : 10
-                    return win.isLarge ? 14 : 11
+                  width: rotateIcon.visible ? rotateIcon.width : controlLabel.implicitWidth
+                  height: rotateIcon.visible ? rotateIcon.height : controlLabel.implicitHeight
+
+                  PlainText {
+                    id: controlLabel
+                    anchors.centerIn: parent
+                    visible: modelData.id !== "rotccw" && modelData.id !== "rotcw"
+                    text: modelData.label
+                    color: win.textColor
+                    font.pixelSize: modelData.id === "hold"
+                      ? (win.isLarge ? 11 : 9)
+                      : (win.isLarge ? 14 : 11)
+                    font.bold: true
                   }
-                  font.bold: true
+
+                  RotateArrowIcon {
+                    id: rotateIcon
+                    anchors.centerIn: parent
+                    visible: modelData.id === "rotccw" || modelData.id === "rotcw"
+                    clockwise: modelData.id === "rotcw"
+                    iconColor: win.textColor
+                    iconSize: win.isLarge ? 17 : 13
+                  }
                 }
 
                 MouseArea {
