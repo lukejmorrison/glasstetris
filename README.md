@@ -4,9 +4,31 @@
 
 A modern, frosted-glass mini Tetris desktop widget built as a native **Omarchy Shell (`omarchy-shell`)** service plugin. It pins directly onto your Wayland desktop behind your windows (`WlrLayer.Bottom`), supports real Hyprland backdrop blur, stays fully controllable right on the desktop, and includes customizable glass themes, two sizes, crystalline sound effects, and Audioflo, a live pulse that gets busier and louder as you play faster.
 
+## Install (one line)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/lukejmorrison/glasstetris/main/install.sh | bash
+```
+
+This clones or updates `~/.config/omarchy/plugins/tonydeagle.tetris` from GitHub (`main` by default), prints the installed commit, enables the Omarchy plugin when `omarchy` is available, reloads shell plugins when possible, and installs SuperCollider via `pacman` when needed. **Rerun the same command anytime to fast-forward an existing install.**
+
+Override defaults with environment variables:
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `GLASSTETRIS_REPO` | `https://github.com/lukejmorrison/glasstetris.git` | Git remote URL |
+| `GLASSTETRIS_DIR` | `~/.config/omarchy/plugins/tonydeagle.tetris` | Install directory |
+| `GLASSTETRIS_BRANCH` | `main` | Branch to track |
+
+Set `GLASSTETRIS_SKIP_SC=1` to skip the SuperCollider install step and print the manual command instead:
+
+```bash
+sudo pacman -S --needed supercollider
+```
+
 ## Features
 
-- **Native Desktop Widget** — runs inside `omarchy-shell` (Quickshell / Qt Quick) on `WlrLayer.Bottom` behind windows, or pin it **On Top** (`WlrLayer.Top`) with one click.
+- **Native Desktop Widget** — runs inside `omarchy-shell` (Quickshell / Qt Quick) on `WlrLayer.Bottom` behind windows, or pin it **On Top** (`WlrLayer.Overlay`, above fullscreen video) with one click.
 - **Frosted Glass Styling** — 5 curated palettes (**Aurora**, **Omarchy** live theme sync, **Cyber Mint**, **Sunset**, **Frost**) and 3 glass opacity modes (**Air**, **Frost**, **Deep**).
 - **Modern Guideline Tetris** — 7-bag randomizer, SRS rotation with wall kicks, ghost landing preview, Hold piece, 3-piece Next queue, lock delay, combos, Back-to-Back Tetris bonuses, and persistent high score.
 - **Two Sizes** — switch between **Mini** (`296 × 480`) and **Large** (`390 × 616`) right from the style drawer.
