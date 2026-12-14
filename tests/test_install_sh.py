@@ -86,6 +86,10 @@ class InstallShTest(unittest.TestCase):
             cwd=self.content,
         )
         subprocess.check_call(["git", "push", "-u", "origin", "main"], cwd=self.content)
+        subprocess.check_call(
+            ["git", "symbolic-ref", "HEAD", "refs/heads/main"],
+            cwd=self.bare,
+        )
         self.dest = os.path.join(self._home, ".config", "omarchy", "plugins", "tonydeagle.tetris")
         self.env = {
             **os.environ,
@@ -114,6 +118,101 @@ class InstallShTest(unittest.TestCase):
 
     def _git(self, *args, cwd=None):
         return subprocess.check_output(["git", *args], cwd=cwd or self.dest, text=True).strip()
+
+    def test_local_bundle_origin_without_head_rehomes_to_repo(self):
+        """Omaplug runs git fetch origin HEAD; a bundle-only origin must become the GitHub remote."""
+        self.run_install()
+        bundle_path = os.path.join(self._work, "no-head.bundle")
+        subprocess.check_call(
+            ["git", "bundle", "create", bundle_path, "main"],
+            cwd=self.content,
+        )
+        subprocess.check_call(["git", "remote", "remove", "origin"], cwd=self.dest)
+        subprocess.check_call(["git", "remote", "add", "origin", bundle_path], cwd=self.dest)
+        subprocess.check_call(["git", "remote", "add", "github", self.bare], cwd=self.dest)
+        with self.assertRaises(subprocess.CalledProcessError):
+            subprocess.check_call(
+                ["git", "fetch", "--quiet", "origin", "HEAD"],
+                cwd=self.dest,
+            )
+        marker = os.path.join(self.content, "BUNDLE_FIX.txt")
+        with open(marker, "w", encoding="utf-8") as handle:
+            handle.write("after rehome\n")
+        subprocess.check_call(["git", "add", "BUNDLE_FIX.txt"], cwd=self.content)
+        subprocess.check_call(
+            ["git", "-c", "user.name=Test", "-c", "user.email=t@test", "commit", "-m", "bundle"],
+            cwd=self.content,
+        )
+        subprocess.check_call(["git", "push", "origin", "main"], cwd=self.content)
+        result = self.run_install()
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertEqual(self._git("remote", "get-url", "origin"), self.bare)
+        self.assertEqual(self._git("remote", "get-url", "upstream"), bundle_path)
+        self.assertEqual(self._git("rev-parse", "--abbrev-ref", "main@{upstream}"), "origin/main")
+        subprocess.check_call(
+            ["git", "fetch", "--quiet", "origin", "HEAD"],
+            cwd=self.dest,
+        )
+        self.assertTrue(os.path.isfile(os.path.join(self.dest, "BUNDLE_FIX.txt")))
+
+    def test_matching_github_remote_renamed_to_origin_when_origin_missing(self):
+        self.run_install()
+        subprocess.check_call(["git", "remote", "rename", "origin", "github"], cwd=self.dest)
+        remotes = self._git("remote").splitlines()
+        self.assertIn("github", remotes)
+        self.assertNotIn("origin", remotes)
+        marker = os.path.join(self.content, "ORIGIN_FROM_GITHUB.txt")
+        with open(marker, "w", encoding="utf-8") as handle:
+            handle.write("ok\n")
+        subprocess.check_call(["git", "add", "ORIGIN_FROM_GITHUB.txt"], cwd=self.content)
+        subprocess.check_call(
+            ["git", "-c", "user.name=Test", "-c", "user.email=t@test", "commit", "-m", "og"],
+            cwd=self.content,
+        )
+        subprocess.check_call(["git", "push", "origin", "main"], cwd=self.content)
+        result = self.run_install()
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertEqual(self._git("remote", "get-url", "origin"), self.bare)
+        self.assertNotIn("github", self._git("remote").splitlines())
+
+    def test_unrelated_origin_renamed_to_upstream_and_repo_origin_added(self):
+        self.run_install()
+        other_bare = os.path.join(self._work, "other-upstream.git")
+        subprocess.check_call(["git", "init", "--bare", other_bare])
+        subprocess.check_call(["git", "remote", "set-url", "origin", other_bare], cwd=self.dest)
+        result = self.run_install()
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertEqual(self._git("remote", "get-url", "origin"), self.bare)
+        self.assertEqual(self._git("remote", "get-url", "upstream"), other_bare)
+
+    def test_refuses_when_upstream_and_origin_previous_both_taken(self):
+        self.run_install()
+        other_a = os.path.join(self._work, "slot-upstream.git")
+        other_b = os.path.join(self._work, "slot-previous.git")
+        subprocess.check_call(["git", "init", "--bare", other_a])
+        subprocess.check_call(["git", "init", "--bare", other_b])
+        subprocess.check_call(["git", "remote", "set-url", "origin", other_a], cwd=self.dest)
+        subprocess.check_call(["git", "remote", "add", "upstream", other_a], cwd=self.dest)
+        subprocess.check_call(["git", "remote", "add", "origin-previous", other_b], cwd=self.dest)
+        before = self._git("remote", "-v")
+        result = self.run_install()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("upstream and origin-previous", result.stderr + result.stdout)
+        self.assertEqual(self._git("remote", "-v"), before)
+
+    def test_dirty_tree_refuses_and_leaves_remotes_unchanged(self):
+        self.run_install()
+        other_bare = os.path.join(self._work, "dirty-other.git")
+        subprocess.check_call(["git", "init", "--bare", other_bare])
+        subprocess.check_call(["git", "remote", "set-url", "origin", other_bare], cwd=self.dest)
+        before = self._git("remote", "-v")
+        dirty = os.path.join(self.dest, "README.md")
+        with open(dirty, "a", encoding="utf-8") as handle:
+            handle.write("\nlocal edit\n")
+        result = self.run_install()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("uncommitted tracked changes", result.stderr + result.stdout)
+        self.assertEqual(self._git("remote", "-v"), before)
 
     def test_fresh_clone_enables_and_prints_sha(self):
         result = self.run_install()
@@ -173,6 +272,7 @@ class InstallShTest(unittest.TestCase):
         subprocess.check_call(["git", "push", "origin", "main"], cwd=self.content)
         result = self.run_install()
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertEqual(self._git("remote", "get-url", "origin"), self.bare)
         self.assertTrue(os.path.isfile(os.path.join(self.dest, "GITHUB.txt")))
 
     def test_feature_branch_refuses_without_changing_branches(self):
@@ -327,12 +427,18 @@ class InstallShTest(unittest.TestCase):
                 handle.write(body)
             os.chmod(path, 0o755)
 
-        git_bin = os.path.dirname(shutil.which("git") or "/usr/bin/git")
-        minimal_path = os.pathsep.join([sc_bin, git_bin, "/usr/bin", "/bin"])
+        tool_bin = os.path.join(self._work, "install-tool-bin")
+        os.makedirs(tool_bin, exist_ok=True)
+        for tool in ("git", "dirname", "mkdir", "env", "bash"):
+            tool_exe = shutil.which(tool) or f"/usr/bin/{tool}"
+            os.symlink(tool_exe, os.path.join(tool_bin, tool), target_is_directory=False)
+        minimal_path = os.pathsep.join([sc_bin, tool_bin])
         env = {k: v for k, v in self.env.items() if k != "GLASSTETRIS_SKIP_SC"}
         env["PATH"] = minimal_path
+        setsid_exe = shutil.which("setsid") or "/usr/bin/setsid"
+        bash_exe = shutil.which("bash") or "/usr/bin/bash"
         result = subprocess.run(
-            ["setsid", "-w", "bash", INSTALL_SH],
+            [setsid_exe, "-w", bash_exe, INSTALL_SH],
             env=env,
             stdin=subprocess.DEVNULL,
             capture_output=True,
@@ -357,19 +463,6 @@ class InstallShTest(unittest.TestCase):
         self.assertEqual(self._git("rev-parse", "HEAD"), detached_sha)
         self.assertEqual(self._git("branch", "--show-current"), "")
 
-    def test_wrong_glasstetris_upstream_url_refuses(self):
-        self.run_install()
-        other_bare = os.path.join(self._work, "other-upstream.git")
-        subprocess.check_call(["git", "init", "--bare", other_bare])
-        subprocess.check_call(["git", "remote", "remove", "origin"], cwd=self.dest)
-        subprocess.check_call(
-            ["git", "remote", "add", "glasstetris-upstream", other_bare], cwd=self.dest
-        )
-        result = self.run_install()
-        self.assertNotEqual(result.returncode, 0)
-        combined = result.stderr + result.stdout
-        self.assertIn("glasstetris-upstream", combined)
-        self.assertIn("installer expects", combined)
 
     def test_untracked_file_blocks_fast_forward_and_stays_intact(self):
         self.run_install()
