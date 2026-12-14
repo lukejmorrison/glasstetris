@@ -13,7 +13,7 @@
   "gameover": "GAME OVER",
   "clickToFocus": "Click to control",
   "readyHint": "Click PLAY or press Space",
-  "keysHint": "Arrows/WASD  Space:Drop  C:Hold",
+  "keysHint": "Arrows/WASD  Z/X:Rotate  Space:Drop  C:Hold",
   "settings": "Style",
   "palette": "Palette",
   "glass": "Glass",
