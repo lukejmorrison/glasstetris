@@ -1704,7 +1704,7 @@ PanelWindow {
                     visible: modelData.id === "rotccw" || modelData.id === "rotcw"
                     clockwise: modelData.id === "rotcw"
                     iconColor: win.textColor
-                    iconSize: win.isLarge ? 17 : 13
+                    iconSize: win.isLarge ? 22 : 18
                   }
                 }
 

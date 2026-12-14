@@ -1,7 +1,8 @@
 import QtQuick
+import QtQuick.Shapes
 
-// Counter-clockwise circular arrow; mirror horizontally for clockwise.
-Canvas {
+// Near-full circular rotation arrow (CCW); mirror horizontally for clockwise.
+Item {
   id: root
 
   property color iconColor: "#ffffff"
@@ -11,57 +12,72 @@ Canvas {
   width: iconSize
   height: iconSize
 
-  onIconColorChanged: requestPaint()
-  onClockwiseChanged: requestPaint()
-  onIconSizeChanged: requestPaint()
-  onWidthChanged: requestPaint()
-  onHeightChanged: requestPaint()
+  readonly property real cx: width * 0.5
+  readonly property real cy: height * 0.5
+  readonly property real rr: width * 0.38
+  readonly property real lw: Math.max(2.0, width * 0.13)
+  readonly property real startAng: Math.PI / 6
+  readonly property real endAng: startAng - (5 * Math.PI) / 3
+  readonly property real tipR: rr + lw * 0.45
 
-  onPaint: {
-    var ctx = getContext("2d")
-    ctx.clearRect(0, 0, width, height)
-    if (width < 2 || height < 2) return
+  readonly property real tipX: cx + tipR * Math.cos(startAng)
+  readonly property real tipY: cy + tipR * Math.sin(startAng)
+  readonly property real tangent: startAng - Math.PI / 2
+  readonly property real headLen: tipR * (width < 20 ? 0.74 : 0.64)
+  readonly property real headHalf: Math.max(lw * 2.05, tipR * 0.40)
+  readonly property real baseX: tipX - headLen * Math.cos(tangent)
+  readonly property real baseY: tipY - headLen * Math.sin(tangent)
+  readonly property real perpX: Math.cos(tangent + Math.PI / 2)
+  readonly property real perpY: Math.sin(tangent + Math.PI / 2)
 
-    ctx.save()
-    if (clockwise) {
-      ctx.translate(width, 0)
-      ctx.scale(-1, 1)
-    }
-
-    var w = width
-    var cx = w * 0.5
-    var cy = height * 0.5
-    var r = w * 0.33
-    var lw = Math.max(1.5, w * 0.135)
-
-    ctx.strokeStyle = iconColor
-    ctx.fillStyle = iconColor
-    ctx.lineWidth = lw
-    ctx.lineCap = "round"
-    ctx.lineJoin = "round"
-
-    var start = Math.PI * 0.2
-    var end = Math.PI * 1.72
-    ctx.beginPath()
-    ctx.arc(cx, cy, r, start, end, true)
-    ctx.stroke()
-
-    // Chevron arrowhead at arc start (direction of CCW motion)
-    var tipX = cx + r * Math.cos(start)
-    var tipY = cy + r * Math.sin(start)
-    var tan = start - Math.PI / 2
-    var wing = lw * 2.4
-    var spread = 0.48
-
-    ctx.beginPath()
-    ctx.moveTo(tipX - wing * Math.cos(tan - spread), tipY - wing * Math.sin(tan - spread))
-    ctx.lineTo(tipX, tipY)
-    ctx.lineTo(tipX - wing * Math.cos(tan + spread), tipY - wing * Math.sin(tan + spread))
-    ctx.lineWidth = lw * 1.15
-    ctx.stroke()
-
-    ctx.restore()
+  transform: Scale {
+    origin.x: root.width * 0.5
+    origin.y: 0
+    xScale: root.clockwise ? -1 : 1
   }
 
-  Component.onCompleted: requestPaint()
+  Shape {
+    anchors.fill: parent
+    preferredRendererType: Shape.CurveRenderer
+    antialiasing: true
+
+    ShapePath {
+      strokeColor: root.iconColor
+      fillColor: "transparent"
+      strokeWidth: root.lw
+      capStyle: ShapePath.RoundCap
+      joinStyle: ShapePath.RoundJoin
+
+      startX: root.cx + root.rr * Math.cos(root.startAng)
+      startY: root.cy + root.rr * Math.sin(root.startAng)
+      PathArc {
+        x: root.cx + root.rr * Math.cos(root.endAng)
+        y: root.cy + root.rr * Math.sin(root.endAng)
+        radiusX: root.rr
+        radiusY: root.rr
+        direction: PathArc.Counterclockwise
+        useLargeArc: true
+      }
+    }
+
+    ShapePath {
+      fillColor: root.iconColor
+      strokeColor: "transparent"
+
+      startX: root.tipX
+      startY: root.tipY
+      PathLine {
+        x: root.baseX + root.headHalf * root.perpX
+        y: root.baseY + root.headHalf * root.perpY
+      }
+      PathLine {
+        x: root.baseX - root.headHalf * root.perpX
+        y: root.baseY - root.headHalf * root.perpY
+      }
+      PathLine {
+        x: root.tipX
+        y: root.tipY
+      }
+    }
+  }
 }
