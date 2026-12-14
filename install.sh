@@ -52,15 +52,10 @@ tracked_changes_in() {
   [[ -n "$out" ]]
 }
 
-find_fetch_remote() {
+find_remote_matching_url() {
   local dir="$1"
   local url="$2"
-  local name fetch_url origin_url
-  origin_url=""
-  if origin_url="$(git -C "$dir" remote get-url origin 2>/dev/null)" && repo_urls_match "$origin_url" "$url"; then
-    printf '%s' "origin"
-    return 0
-  fi
+  local name fetch_url
   while IFS= read -r name; do
     [[ -z "$name" ]] && continue
     fetch_url="$(git -C "$dir" remote get-url "$name" 2>/dev/null)" || continue
@@ -72,24 +67,70 @@ find_fetch_remote() {
   printf '%s' ""
 }
 
-ensure_fetch_remote() {
+pick_old_origin_rename_target() {
   local dir="$1"
-  local url="$2"
-  local remote existing_url
-  remote="$(find_fetch_remote "$dir" "$url")"
-  if [[ -n "$remote" ]]; then
-    printf '%s' "$remote"
+  if ! git -C "$dir" remote get-url upstream >/dev/null 2>&1; then
+    printf '%s' "upstream"
     return 0
   fi
-  if existing_url="$(git -C "$dir" remote get-url glasstetris-upstream 2>/dev/null)"; then
-    if repo_urls_match "$existing_url" "$url"; then
-      printf '%s' "glasstetris-upstream"
+  if ! git -C "$dir" remote get-url origin-previous >/dev/null 2>&1; then
+    printf '%s' "origin-previous"
+    return 0
+  fi
+  printf '%s' ""
+}
+
+ensure_origin_remote() {
+  local dir="$1"
+  local url="$2"
+  local origin_url matching rename_to old_origin_url was_remote
+
+  if origin_url="$(git -C "$dir" remote get-url origin 2>/dev/null)"; then
+    if repo_urls_match "$origin_url" "$url"; then
       return 0
     fi
-    die "Remote glasstetris-upstream points at $existing_url but installer expects $url; fix remotes manually"
+    rename_to="$(pick_old_origin_rename_target "$dir")"
+    if [[ -z "$rename_to" ]]; then
+      die "origin points at $origin_url but installer expects $url, and remotes upstream and origin-previous are already in use; fix remotes manually"
+    fi
+    old_origin_url="$origin_url"
+    git -C "$dir" remote rename origin "$rename_to"
+    matching="$(find_remote_matching_url "$dir" "$url")"
+    if [[ -n "$matching" ]]; then
+      was_remote="$matching"
+      git -C "$dir" remote rename "$matching" origin
+      log "Renamed remote origin -> $rename_to ($old_origin_url); origin now $url (was remote $was_remote)"
+    else
+      git -C "$dir" remote add origin "$url"
+      log "Renamed remote origin -> $rename_to ($old_origin_url); origin now $url"
+    fi
+    return 0
   fi
-  git -C "$dir" remote add glasstetris-upstream "$url"
-  printf '%s' "glasstetris-upstream"
+
+  matching="$(find_remote_matching_url "$dir" "$url")"
+  if [[ -n "$matching" ]]; then
+    git -C "$dir" remote rename "$matching" origin
+    log "Renamed remote $matching -> origin ($url)"
+    return 0
+  fi
+
+  git -C "$dir" remote add origin "$url"
+  log "Added remote origin ($url)"
+}
+
+branch_tracks_origin_branch() {
+  local dir="$1"
+  local branch="$2"
+  local upstream
+  upstream="$(git -C "$dir" rev-parse --abbrev-ref "${branch}@{upstream}" 2>/dev/null)" || return 1
+  [[ "$upstream" == "origin/$branch" ]]
+}
+
+verify_origin_head_fetch() {
+  local dir="$1"
+  if ! git -C "$dir" fetch --quiet origin HEAD 2>/dev/null; then
+    warn "git fetch origin HEAD failed; Omaplug plugin update checks may show fetch-failed"
+  fi
 }
 
 clone_fresh() {
@@ -99,7 +140,7 @@ clone_fresh() {
 }
 
 update_existing_repo() {
-  local remote current_branch
+  local current_branch
 
   if ! git -C "$DEST" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     die "$DEST exists but is not a git repository; move it aside or set GLASSTETRIS_DIR"
@@ -117,13 +158,19 @@ update_existing_repo() {
     die "$DEST is on branch $current_branch; switch to $BRANCH (git -C $DEST switch $BRANCH) and rerun"
   fi
 
-  remote="$(ensure_fetch_remote "$DEST" "$REPO_URL")"
-  log "Fetching $BRANCH from remote $remote"
-  git -C "$DEST" fetch "$remote" "$BRANCH"
+  ensure_origin_remote "$DEST" "$REPO_URL"
+  log "Fetching $BRANCH from origin"
+  git -C "$DEST" fetch origin "$BRANCH"
 
-  if ! git -C "$DEST" merge --ff-only "$remote/$BRANCH"; then
-    die "Could not fast-forward $BRANCH to $remote/$BRANCH (local commits diverged, or untracked files would be overwritten); nothing was reset"
+  if ! git -C "$DEST" merge --ff-only "origin/$BRANCH"; then
+    die "Could not fast-forward $BRANCH to origin/$BRANCH (local commits diverged, or untracked files would be overwritten); nothing was reset"
   fi
+
+  if ! branch_tracks_origin_branch "$DEST" "$BRANCH"; then
+    git -C "$DEST" branch --set-upstream-to="origin/$BRANCH" "$BRANCH"
+  fi
+
+  verify_origin_head_fetch "$DEST"
 }
 
 sync_plugin_sources() {
