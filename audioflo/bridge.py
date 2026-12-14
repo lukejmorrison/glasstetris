@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Read Tetris trigger lines on stdin and play them with SuperCollider.
 
-Each line is: <kind> <level> <intervalMs>
-kind is key, fall, lock, drop, clear, stop, or go.
+Each line is: <kind> <level> <intervalMs> <profile>
+kind is key, fall, lock, drop, clear, tetris, stop, or go.
+profile is pulse, riff, or rubber.
 """
 
 import os
@@ -70,8 +71,8 @@ def current_port():
         return lang_port
 
 
-def send(kind, level, interval):
-    packet = osc_message("/audioflo", [kind, level, interval])
+def send(kind, level, interval, profile="pulse"):
+    packet = osc_message("/audioflo", [kind, level, interval, profile])
     sock.sendto(packet, ("127.0.0.1", current_port()))
 
 
@@ -79,13 +80,13 @@ def flush_queue():
     with queue_lock:
         pending = list(queue)
         queue.clear()
-    for kind, level, interval in pending:
-        send(kind, level, interval)
+    for item in pending:
+        send(*item)
 
 
-def remember(kind, level, interval):
+def remember(kind, level, interval, profile="pulse"):
     with queue_lock:
-        queue.append((kind, level, interval))
+        queue.append((kind, level, interval, profile))
         if len(queue) > 48:
             del queue[:-48]
 
@@ -191,15 +192,18 @@ def dispatch(line):
         interval = float(parts[2]) if len(parts) > 2 else 780.0
     except ValueError:
         interval = 780.0
+    profile = parts[3] if len(parts) > 3 else "pulse"
+    if profile not in ("pulse", "riff", "rubber"):
+        profile = "pulse"
     now = time.time()
     if kind in ("stop", "go") or (now - last_log) >= 0.5:
-        log("trig %s level=%g interval=%g" % (kind, level, interval))
+        log("trig %s level=%g interval=%g %s" % (kind, level, interval, profile))
         last_log = now
     if not ready.is_set():
-        remember(kind, level, interval)
+        remember(kind, level, interval, profile)
         return
     flush_queue()
-    send(kind, level, interval)
+    send(kind, level, interval, profile)
 
 
 def main():

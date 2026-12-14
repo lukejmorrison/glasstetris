@@ -36,6 +36,48 @@ s.waitForBoot({
 		Out.ar(out, sig ! 2);
 	}).add;
 
+	// Rubber toy squeak: a quick downward slide.
+	SynthDef(\af_squeak, {
+		arg out = 0, freq = 1500, amp = 0.16, decay = 0.08, pan = 0;
+		var env = EnvGen.kr(Env.perc(0.003, decay, 1, -8), doneAction: 2);
+		var slide = EnvGen.kr(Env([4, -6, -16], [decay * 0.28, decay * 0.72]));
+		var f = freq * slide.midiratio;
+		var tone = SinOsc.ar(f, 0, 0.72) + HPF.ar(WhiteNoise.ar(0.22), 900);
+		Out.ar(out, Pan2.ar(tone * env * amp, pan));
+	}).add;
+
+	// Two-syllable frog. The second croak sits lower.
+	SynthDef(\af_ribbit, {
+		arg out = 0, freq = 540, amp = 0.2, pan = 0;
+		var env = EnvGen.kr(Env([0, 1, 0.1, 0.9, 0], [0.015, 0.04, 0.035, 0.14], -4), doneAction: 2);
+		var bend = EnvGen.kr(Env([2, 0, -7], [0.05, 0.16]));
+		var f = freq * bend.midiratio;
+		var buzz = Pulse.ar(f, 0.32);
+		var body = BPF.ar(buzz, f * 2.4, 0.16) + SinOsc.ar(f, 0, 0.4);
+		Out.ar(out, Pan2.ar(body * env * amp, pan));
+	}).add;
+
+	// Soft brass swell for a Tetris announcement.
+	SynthDef(\af_horn, {
+		arg out = 0, freq = 196, amp = 0.2, decay = 0.5, pan = 0;
+		var env = EnvGen.kr(Env.perc(0.07, decay, 1, -2), doneAction: 2);
+		var tone = LPF.ar(
+			Saw.ar(freq, 0.22) + Saw.ar(freq * 1.004, 0.16) + SinOsc.ar(freq, 0, 0.4),
+			1600
+		);
+		Out.ar(out, Pan2.ar(tone * env * amp, pan));
+	}).add;
+
+	// Short comic chord. scoop is a starting bend in semitones.
+	SynthDef(\af_riff, {
+		arg out = 0, freq = 440, amp = 0.16, decay = 0.16, pan = 0, scoop = 0;
+		var env = EnvGen.kr(Env.perc(0.005, decay, 1, -4), doneAction: 2);
+		var bend = EnvGen.kr(Env([scoop, 0], [0.08], \sine));
+		var f = freq * bend.midiratio;
+		var tone = SinOsc.ar(f, 0, 0.55) + SinOsc.ar(f * 2, 0, 0.14) + SinOsc.ar(f * 1.498, 0, 0.12);
+		Out.ar(out, Pan2.ar(tone * env * amp, pan));
+	}).add;
+
 	SynthDef(\af_limit, {
 		arg bus = 0;
 		ReplaceOut.ar(bus, Limiter.ar(In.ar(bus, 2), 0.55, 0.01));
@@ -55,16 +97,156 @@ s.waitForBoot({
 	~smooth = 0;
 	~nextBass = 0;
 	~idx = 0;
+	~profile = "pulse";
+	~flo = "calm";
+	~gaps = Array.new;
+
+	// Guess the next play state from speed and whether the gaps are shrinking.
+	~predictFlo = {
+		var drive, flo, recent, older;
+		drive = max(~events.size, ~fallHz);
+		flo = if (drive >= 8) { "rush" } { if (drive >= 3) { "rolling" } { "calm" } };
+		if (~gaps.size >= 4) {
+			recent = (~gaps[0] + ~gaps[1]) * 0.5;
+			older = (~gaps[2] + ~gaps[3]) * 0.5;
+			if (recent < (older * 0.72)) {
+				flo = if (flo == "calm") { "rolling" } { "rush" };
+			};
+		};
+		~flo = flo;
+		flo;
+	};
+
+	~riffHit = { |midi, amp, decay, scoop, pan|
+		Synth(\af_riff, [
+			\freq, midi.midicps,
+			\amp, amp,
+			\decay, decay,
+			\scoop, scoop,
+			\pan, pan
+		]);
+	};
+
+	~riffChord = { |root, offs, amp, decay, scoop|
+		offs.do { |off, i|
+			~riffHit.(root + off, amp * (if (i == 0) { 1 } { 0.7 }), decay, scoop, (i - 1) * 0.3);
+		};
+	};
+
+	~riffLater = { |dt, action|
+		if (dt <= 0) { action.value } { SystemClock.sched(dt, { action.value; nil }) };
+	};
+
+	~playRiff = { |kind, drive|
+		var flo, root, amp, wait, scoop;
+		flo = ~predictFlo.value;
+		root = 60 + (~level.clip(1, 18) * 0.5);
+		if (flo == "rolling") { root = root + 2 };
+		if (flo == "rush") { root = root + 5 };
+		amp = drive.linlin(1, 12, 0.1, 0.26).clip(0.08, 0.3);
+		wait = if (flo == "rush") { 0.042 } { if (flo == "rolling") { 0.068 } { 0.1 } };
+		scoop = if (flo == "calm") { 2 } { if (flo == "rolling") { 5 } { 8 } };
+		case
+		{ kind == "key" } {
+			~riffChord.(root, [0, 4, 7], amp, 0.15, scoop);
+			~riffLater.(wait, { ~riffHit.(root + 14, amp * 0.85, 0.11, scoop.neg, 0.45) });
+			if (flo != "calm") {
+				~riffLater.(wait * 2, {
+					~riffHit.(root + if (flo == "rush") { 15 } { 11 }, amp * 0.75, 0.1, 1, -0.25);
+				});
+			};
+		}
+		{ kind == "fall" } {
+			~riffHit.(root + [0, 4, 7, 12].wrapAt(~idx), amp * 0.5, 0.06, 1, 0);
+		}
+		{ kind == "lock" } {
+			~riffChord.(root, [0, 1, 6], amp * 0.85, 0.07, 4);
+			~riffLater.(0.09, { ~riffChord.(root, [0, 4, 7], amp, 0.14, 0) });
+		}
+		{ kind == "drop" } {
+			~riffHit.(root - 12, amp * 1.25, 0.18, 8, 0);
+			~riffLater.(0.08, { ~riffChord.(root, [0, 4, 7, 10], amp * 1.1, 0.2, -3) });
+		}
+		{ kind == "clear" } {
+			~riffChord.(root, [0, 4, 7], amp * 1.15, 0.11, 3);
+			~riffLater.(wait, { ~riffChord.(root + 7, [0, 4, 7], amp, 0.11, 2) });
+			~riffLater.(wait * 2, { ~riffChord.(root + 12, [0, 4, 7, 11], amp * 1.1, 0.26, 0) });
+		}
+		{ kind == "tetris" } {
+			~riffChord.(root, [0, 4, 7], amp * 1.25, 0.12, 4);
+			~riffLater.(wait, { ~riffChord.(root + 7, [0, 4, 7], amp * 1.1, 0.12, 2) });
+			~riffLater.(wait * 2, { ~riffChord.(root + 12, [0, 4, 7, 11, 14], amp * 1.2, 0.32, 0) });
+		};
+	};
+
+	~squeak = { |freq, amp, decay, pan|
+		Synth(\af_squeak, [\freq, freq, \amp, amp, \decay, decay, \pan, pan]);
+	};
+
+	~ribbit = { |freq, amp, pan|
+		Synth(\af_ribbit, [\freq, freq, \amp, amp, \pan, pan]);
+	};
+
+	~horn = { |midi, amp, decay, pan|
+		Synth(\af_horn, [\freq, midi.midicps, \amp, amp, \decay, decay, \pan, pan]);
+	};
+
+	~playRubber = { |kind, drive|
+		var flo, amp, squeakHz;
+		flo = ~predictFlo.value;
+		amp = drive.linlin(1, 12, 0.1, 0.28).clip(0.08, 0.32);
+		squeakHz = 980 + (~idx * 70 % 900) + if (flo == "rush") { 500 } { if (flo == "rolling") { 220 } { 0 } };
+		case
+		{ kind == "key" } {
+			~squeak.(squeakHz, amp, if (flo == "rush") { 0.045 } { 0.09 }, if (~idx.even) { -0.35 } { 0.35 });
+		}
+		{ kind == "fall" } {
+			~squeak.(squeakHz * 0.72, amp * 0.45, 0.04, 0);
+		}
+		{ kind == "lock" } {
+			~ribbit.(480 + if (flo == "rush") { 80 } { 0 }, amp * 0.95, -0.15);
+		}
+		{ kind == "drop" } {
+			~squeak.(1700, amp * 1.1, 0.07, 0.2);
+			~riffLater.(0.07, { ~ribbit.(420, amp * 1.15, -0.1) });
+		}
+		{ kind == "clear" } {
+			~ribbit.(560, amp, 0.2);
+			~riffLater.(0.16, { ~ribbit.(430, amp * 0.9, -0.15) });
+		}
+		{ kind == "tetris" } {
+			// A short horn call: fifth, then the major chord.
+			~horn.(58, amp * 1.15, 0.42, -0.15);
+			~riffLater.(0.18, { ~horn.(65, amp * 1.05, 0.38, 0.15) });
+			~riffLater.(0.4, {
+				~horn.(70, amp * 1.2, 0.7, -0.2);
+				~horn.(74, amp * 0.85, 0.7, 0);
+				~horn.(77, amp * 0.95, 0.75, 0.2);
+			});
+		};
+	};
 
 	OSCFunc({ |msg|
-		var kind, interval, now, rootNote, drive, amp, decay, count;
+		var kind, interval, now, rootNote, drive, amp, decay, count, picked;
 		kind = msg[1].asString;
 		~level = msg[2].asFloat.max(1);
 		interval = msg[3].asFloat.max(40);
+		if (msg.size > 4) {
+			picked = msg[4].asString;
+			if ((picked == "pulse") || (picked == "riff") || (picked == "rubber")) {
+				if (picked != ~profile) {
+					~profile = picked;
+					("profile " ++ picked).postln;
+					if ((picked != "pulse") && ~bed.notNil) { ~bed.set(\amp, 0) };
+				};
+			};
+		};
 		now = Main.elapsedTime;
 		if (kind == "stop") {
 			~holding = 0;
 			~events = Array.new;
+			~gaps = Array.new;
+			~flo = "calm";
 			~fallHz = 0;
 			~smooth = 0;
 			if (~bed.notNil) { ~bed.set(\amp, 0) };
@@ -73,6 +255,9 @@ s.waitForBoot({
 				~holding = 1;
 			} {
 				~holding = 1;
+				if (~lastTrig > 0) {
+					~gaps = [((now - ~lastTrig).clip(0.02, 1.2))] ++ ~gaps.keep(5);
+				};
 				~lastTrig = now;
 				~fallHz = (1000 / interval).min(18);
 				~events = ~events.add(now);
@@ -82,17 +267,25 @@ s.waitForBoot({
 				rootNote = 57 + (~level.clip(1, 20) * 0.35);
 				// Typing rate and drop rate both push the same control.
 				drive = max(count, ~fallHz);
-				amp = drive.linlin(1, 12, 0.2, 0.5).clip(0.16, 0.55);
-				if (kind == "drop") { amp = (amp * 1.6).clip(0.06, 0.5) };
-				if (kind == "clear") { amp = (amp * 1.45).clip(0.06, 0.48) };
-				if (kind == "lock") { amp = (amp * 1.15).clip(0.05, 0.42) };
-				decay = drive.linlin(1, 14, 0.18, 0.035).clip(0.03, 0.2);
-				Synth(\af_tick, [
-					\freq, (rootNote + scale.wrapAt(~idx)).midicps,
-					\amp, amp,
-					\decay, decay,
-					\pan, if (~idx.even, { -0.4 }, { 0.4 })
-				]);
+				if (~profile == "riff") {
+					~playRiff.(kind, drive);
+				} {
+				if (~profile == "rubber") {
+					~playRubber.(kind, drive);
+				} {
+					amp = drive.linlin(1, 12, 0.2, 0.5).clip(0.16, 0.55);
+					if (kind == "drop") { amp = (amp * 1.6).clip(0.06, 0.5) };
+					if ((kind == "clear") || (kind == "tetris")) { amp = (amp * if (kind == "tetris") { 1.7 } { 1.45 }).clip(0.06, 0.5) };
+					if (kind == "lock") { amp = (amp * 1.15).clip(0.05, 0.42) };
+					decay = drive.linlin(1, 14, 0.18, 0.035).clip(0.03, 0.2);
+					Synth(\af_tick, [
+						\freq, (rootNote + scale.wrapAt(~idx)).midicps,
+						\amp, amp,
+						\decay, decay,
+						\pan, if (~idx.even, { -0.4 }, { 0.4 })
+					]);
+				};
+				};
 			};
 		};
 	}, '/audioflo').fix;
@@ -112,6 +305,9 @@ s.waitForBoot({
 			rootNote = 45 + (~level.clip(1, 20) * 0.3);
 			amp = ~smooth.linlin(0.8, 12, 0.06, 0.4).clip(0, 0.4);
 			bed = ~smooth.linlin(0.6, 11, 0.045, 0.38).clip(0, 0.38);
+			if ((~profile == "riff") || (~profile == "rubber")) {
+				if (~bed.notNil) { ~bed.set(\amp, 0) };
+			} {
 			if (~bed.notNil) {
 				~bed.set(\amp, bed, \freq, (rootNote - 12).midicps);
 			};
@@ -120,6 +316,7 @@ s.waitForBoot({
 				// Faster play shortens the clock. Slow play stays sparse.
 				gap = (1.3 / ~smooth.max(1.2)).clip(0.07, 0.7);
 				~nextBass = now + gap;
+			};
 			};
 			0.05.wait;
 		};
