@@ -5,9 +5,12 @@ import subprocess
 import sys
 import unittest
 
+import numpy as np
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import bridge
+import render_preview
 import theme
 
 
@@ -101,6 +104,33 @@ console.log([1, 2, 5, 6, 11, 15, 20].map(drop).join(' '));
         got = [int(part) for part in out.split()]
         expect = [theme.drop_interval_ms(level) for level in (1, 2, 5, 6, 11, 15, 20)]
         self.assertEqual(got, expect)
+
+
+class PreviewRenderTest(unittest.TestCase):
+    def setUp(self):
+        self.theme = theme.load_theme()
+
+    def test_preview_steps_from_base_tempo_and_stays_under_a_minute(self):
+        seconds = render_preview.plan_duration(self.theme, render_preview.PREVIEW_PLAN)
+        self.assertGreater(seconds, 30.0)
+        self.assertLess(seconds, 60.0)
+        levels = [level for _loops, level, _drive in render_preview.PREVIEW_PLAN]
+        self.assertEqual(levels[0], 1)
+        self.assertLess(levels[0], levels[-1])
+
+    def test_opening_lead_is_f5(self):
+        sr = render_preview.SR
+        pcm = render_preview.render_pcm(
+            self.theme, ((1, 1, 0),), voices=("lead",), max_seconds=0.32,
+        )
+        seg = pcm[int(0.04 * sr):int(0.22 * sr), 0]
+        window = np.hanning(len(seg))
+        spec = np.abs(np.fft.rfft(seg * window))
+        freqs = np.fft.rfftfreq(len(seg), 1.0 / sr)
+        band = (freqs >= 620.0) & (freqs <= 780.0)
+        peak = float(freqs[band][int(spec[band].argmax())])
+        self.assertAlmostEqual(peak, 698.46, delta=12.0)
+        self.assertGreater(float(np.sqrt(np.mean(pcm ** 2))), 0.01)
 
 
 class EngineClockTest(unittest.TestCase):

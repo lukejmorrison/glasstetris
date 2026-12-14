@@ -144,7 +144,7 @@ s.waitForBoot({
 		~notesAt.(\lead, step).do { |ev|
 			Synth(\af_pulse, [
 				\freq, ev[1].midicps,
-				\amp, master * 0.2,
+				\amp, master * 0.24,
 				\dur, dur * ev[2],
 				\duty, ev[3] ? 0.25,
 				\pan, -0.08
@@ -153,7 +153,7 @@ s.waitForBoot({
 		~notesAt.(\pulse, step).do { |ev|
 			Synth(\af_pulse, [
 				\freq, ev[1].midicps,
-				\amp, master * 0.08,
+				\amp, master * 0.07,
 				\dur, dur * ev[2],
 				\duty, ev[3] ? 0.5,
 				\pan, 0.12
@@ -162,12 +162,12 @@ s.waitForBoot({
 		~notesAt.(\bass, step).do { |ev|
 			Synth(\af_tri, [
 				\freq, ev[1].midicps,
-				\amp, master * 0.18,
+				\amp, master * 0.11,
 				\dur, dur * ev[2]
 			]);
 		};
 		~notesAt.(\noise, step).do { |ev|
-			Synth(\af_noise, [\kind, ev[1], \amp, master * 0.1]);
+			Synth(\af_noise, [\kind, ev[1], \amp, master * 0.08]);
 		};
 	};
 
