@@ -15,7 +15,7 @@ PanelWindow {
   property string glassMode: "frosted" // clear | frosted | deep
   property string sizeMode: "mini"     // mini | large
   property bool soundEnabled: false    // muted by default
-  property string audioProfile: "pulse" // pulse | riff | rubber
+  property string audioProfile: "pulse" // pulse | riff | rubber | glassline
   onAudioProfileChanged: if (audioflo && audioflo.running) audioTrigger("go")
   property bool alwaysOnTop: false
   property int savedX: -1
@@ -174,7 +174,7 @@ PanelWindow {
 
   function audioTrigger(kind, profile) {
     var which = profile || audioProfile || "pulse"
-    if (which !== "pulse" && which !== "riff" && which !== "rubber") which = "pulse"
+    if (which !== "pulse" && which !== "riff" && which !== "rubber" && which !== "glassline") which = "pulse"
     if (!soundEnabled || !audioflo.running) return
     var level = currentLevel || 1
     audioflo.write(kind + " " + level + " " + Engine.dropIntervalMs(level) + " " + which + "\n")
@@ -1797,12 +1797,13 @@ PanelWindow {
                 model: [
                   { id: "pulse", label: strings.t("profilePulse") },
                   { id: "riff", label: strings.t("profileRiff") },
-                  { id: "rubber", label: strings.t("profileRubber") }
+                  { id: "rubber", label: strings.t("profileRubber") },
+                  { id: "glassline", label: strings.t("profileGlassline") }
                 ]
                 delegate: Rectangle {
                   required property var modelData
                   readonly property bool selected: win.audioProfile === modelData.id
-                  width: Math.floor((parent.width - 10) / 3)
+                  width: Math.floor((parent.width - 15) / 4)
                   height: 24
                   radius: 8
                   color: selected ? Util.alpha(win.accentColor, 0.26) : Qt.rgba(1, 1, 1, 0.07)

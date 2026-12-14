@@ -3,7 +3,7 @@
 
 Each line is: <kind> <level> <intervalMs> <profile>
 kind is key, fall, lock, drop, clear, tetris, stop, or go.
-profile is pulse, riff, or rubber.
+profile is pulse, riff, rubber, or glassline.
 """
 
 import os
@@ -193,7 +193,7 @@ def dispatch(line):
     except ValueError:
         interval = 780.0
     profile = parts[3] if len(parts) > 3 else "pulse"
-    if profile not in ("pulse", "riff", "rubber"):
+    if profile not in ("pulse", "riff", "rubber", "glassline"):
         profile = "pulse"
     now = time.time()
     if kind in ("stop", "go") or (now - last_log) >= 0.5:
