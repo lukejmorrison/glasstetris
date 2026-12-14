@@ -948,7 +948,9 @@ PanelWindow {
                 Accessible.role: Accessible.Button
                 Accessible.name: win.gamePhase === "playing"
                   ? "Pause game"
-                  : (win.gamePhase === "gameover" ? "Restart game" : "Resume game")
+                  : (win.gamePhase === "gameover"
+                    ? "Restart game"
+                    : (win.gamePhase === "ready" ? "Play" : "Resume game"))
                 Accessible.description: win.gamePhase === "gameover"
                   ? "Start a new game after game over"
                   : "Pause or resume the current game"
@@ -982,6 +984,8 @@ PanelWindow {
                       return "Pause (P or Enter)"
                     if (win.gamePhase === "gameover")
                       return "Restart (P or Enter)"
+                    if (win.gamePhase === "ready")
+                      return "Play (P or Enter)"
                     return "Resume (P or Enter)"
                   }
                   above: true
@@ -1235,6 +1239,17 @@ PanelWindow {
                 }
               }
 
+              TooltipBinder {
+                tooltipHost: tooltipLayer
+                anchor: boardWell
+                text: (win.gamePhase === "ready" || win.gamePhase === "paused")
+                  ? "Focus and resume (P or Enter)"
+                  : "Focus game board"
+                forceOutsideBoard: true
+                above: true
+                mouseArea: boardMouse
+              }
+
               // Floating Line-Clear Score Banner
               Rectangle {
                 visible: win.bannerOpacity > 0.01
@@ -1341,6 +1356,7 @@ PanelWindow {
                       text: win.gamePhase === "gameover"
                         ? "Play again (R)"
                         : (win.gamePhase === "paused" ? "Resume (P or Enter)" : "Play (P or Enter)")
+                      forceOutsideBoard: true
                       above: false
                       mouseArea: ctaMouse
                     }

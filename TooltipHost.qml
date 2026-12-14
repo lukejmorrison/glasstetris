@@ -20,6 +20,7 @@ Item {
   property Item activeAnchor: null
   property string activeText: ""
   property bool activeAbove: true
+  property bool activeForceOutsideBoard: false
 
   Timer {
     id: delay
@@ -28,7 +29,8 @@ Item {
     onTriggered: {
       if (!host.activeAnchor || !host.activeAnchor.visible)
         return
-      host.placeTip()
+      if (!host.placeTip())
+        return
       tip.text = host.activeText
       host.shown = true
     }
@@ -37,11 +39,12 @@ Item {
   onActiveTextChanged: {
     if (shown) {
       tip.text = activeText
-      placeTip()
+      if (!placeTip())
+        hideNow()
     }
   }
 
-  function requestShow(anchor, text, above) {
+  function requestShow(anchor, text, above, forceOutsideBoard) {
     if (activeAnchor !== anchor) {
       delay.stop()
       shown = false
@@ -49,6 +52,7 @@ Item {
     activeAnchor = anchor
     activeText = text
     activeAbove = above
+    activeForceOutsideBoard = !!forceOutsideBoard
     if (anchor && anchor.visible)
       delay.restart()
   }
@@ -64,6 +68,7 @@ Item {
     shown = false
     activeAnchor = null
     activeText = ""
+    activeForceOutsideBoard = false
   }
 
   function boardRect() {
@@ -84,15 +89,31 @@ Item {
     return x < r.x + r.w && x + w > r.x && y < r.y + r.h && y + h > r.y
   }
 
+  function yOnScreen(y) {
+    return y >= 2 && y + tip.height <= host.height - 2
+  }
+
+  function clampX(x) {
+    if (x < 2)
+      return 2
+    if (x + tip.width > host.width - 2)
+      return Math.max(2, host.width - tip.width - 2)
+    return x
+  }
+
+  function anchorOverlapsBoard(pt, aw, ah, board) {
+    if (!board)
+      return false
+    return rectsOverlap(pt.x, pt.y, aw, ah, board)
+  }
+
   function pickPlacement(candidates, board) {
     for (var i = 0; i < candidates.length; i++) {
       var c = candidates[i]
-      var x = c.x
+      var x = clampX(c.x)
       var y = c.y
-      if (x < 2)
-        x = 2
-      else if (x + tip.width > host.width - 2)
-        x = Math.max(2, host.width - tip.width - 2)
+      if (!yOnScreen(y))
+        continue
       if (!rectsOverlap(x, y, tip.width, tip.height, board))
         return { x: Math.round(x), y: Math.round(y) }
     }
@@ -101,7 +122,7 @@ Item {
 
   function placeTip() {
     if (!activeAnchor)
-      return
+      return false
     tip.text = activeText
     var pt = activeAnchor.mapToItem(host, 0, 0)
     var aw = activeAnchor.width
@@ -110,15 +131,35 @@ Item {
     var th = tip.height
     var board = boardRect()
     var cx = pt.x + (aw - tw) / 2
+    var onOrInBoard = activeForceOutsideBoard || anchorOverlapsBoard(pt, aw, ah, board)
 
     var candidates = []
+    var besideY = pt.y + (ah - th) / 2
 
-    if (cardRoot && activeAbove) {
+    if (cardRoot) {
       var cardPt = cardRoot.mapToItem(host, 0, 0)
-      var aboveCardY = cardPt.y - th - margin
-      candidates.push({ x: cx, y: aboveCardY })
-      candidates.push({ x: cardPt.x - tw - margin, y: pt.y + (ah - th) / 2 })
-      candidates.push({ x: cardPt.x + cardRoot.width + margin, y: pt.y + (ah - th) / 2 })
+      var cardBottom = cardPt.y + cardRoot.height
+      var belowCard = { x: cx, y: cardBottom + margin }
+      var aboveCard = { x: cx, y: cardPt.y - th - margin }
+      var leftCard = { x: cardPt.x - tw - margin, y: besideY }
+      var rightCard = { x: cardPt.x + cardRoot.width + margin, y: besideY }
+
+      if (onOrInBoard) {
+        candidates.push(belowCard)
+        candidates.push(leftCard)
+        candidates.push(rightCard)
+        candidates.push(aboveCard)
+      } else if (activeAbove) {
+        candidates.push(aboveCard)
+        candidates.push(leftCard)
+        candidates.push(rightCard)
+        candidates.push(belowCard)
+      } else {
+        candidates.push(belowCard)
+        candidates.push(leftCard)
+        candidates.push(rightCard)
+        candidates.push(aboveCard)
+      }
     }
 
     if (activeAbove) {
@@ -130,34 +171,33 @@ Item {
     if (!activeAbove)
       candidates.push({ x: cx, y: pt.y - th - margin })
 
-    candidates.push({ x: pt.x + aw + margin, y: pt.y + (ah - th) / 2 })
-    candidates.push({ x: pt.x - tw - margin, y: pt.y + (ah - th) / 2 })
+    candidates.push({ x: pt.x + aw + margin, y: besideY })
+    candidates.push({ x: pt.x - tw - margin, y: besideY })
 
     var placed = pickPlacement(candidates, board)
     if (!placed) {
-      var fallbackY = activeAbove ? Math.max(2, pt.y - th - margin) : (pt.y + ah + margin)
-      if (fallbackY + th > host.height - 2)
-        fallbackY = Math.max(2, pt.y - th - margin)
-      placed = { x: Math.round(Math.max(2, Math.min(cx, host.width - tw - 2))), y: Math.round(fallbackY) }
+      shown = false
+      return false
     }
 
     tip.x = placed.x
     tip.y = placed.y
+    return true
   }
 
   Connections {
     target: host.activeAnchor
     ignoreUnknownSignals: true
-    function onXChanged() { if (host.shown) host.placeTip() }
-    function onYChanged() { if (host.shown) host.placeTip() }
-    function onWidthChanged() { if (host.shown) host.placeTip() }
-    function onHeightChanged() { if (host.shown) host.placeTip() }
+    function onXChanged() { if (host.shown) { if (!host.placeTip()) host.hideNow() } }
+    function onYChanged() { if (host.shown) { if (!host.placeTip()) host.hideNow() } }
+    function onWidthChanged() { if (host.shown) { if (!host.placeTip()) host.hideNow() } }
+    function onHeightChanged() { if (host.shown) { if (!host.placeTip()) host.hideNow() } }
   }
 
   Connections {
     target: host.cardRoot
     ignoreUnknownSignals: true
-    function onXChanged() { if (host.shown) host.placeTip() }
-    function onYChanged() { if (host.shown) host.placeTip() }
+    function onXChanged() { if (host.shown) { if (!host.placeTip()) host.hideNow() } }
+    function onYChanged() { if (host.shown) { if (!host.placeTip()) host.hideNow() } }
   }
 }

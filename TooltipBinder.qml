@@ -11,6 +11,7 @@ Item {
   required property Item anchor
   required property string text
   property bool above: true
+  property bool forceOutsideBoard: false
   required property MouseArea mouseArea
 
   Component.onCompleted: {
@@ -19,14 +20,14 @@ Item {
 
   onTextChanged: {
     if (mouseArea.containsMouse)
-      tooltipHost.requestShow(anchor, text, above)
+      tooltipHost.requestShow(anchor, text, above, forceOutsideBoard)
   }
 
   Connections {
     target: binder.mouseArea
     function onContainsMouseChanged() {
       if (binder.mouseArea.containsMouse)
-        binder.tooltipHost.requestShow(binder.anchor, binder.text, binder.above)
+        binder.tooltipHost.requestShow(binder.anchor, binder.text, binder.above, binder.forceOutsideBoard)
       else
         binder.tooltipHost.requestHide(binder.anchor)
     }
