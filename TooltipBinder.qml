@@ -7,7 +7,7 @@ Item {
   width: 0
   height: 0
 
-  required property Item tooltipHost
+  required property TooltipHost tooltipHost
   required property Item anchor
   required property string text
   property bool above: true
@@ -15,6 +15,11 @@ Item {
 
   Component.onCompleted: {
     mouseArea.hoverEnabled = true
+  }
+
+  onTextChanged: {
+    if (mouseArea.containsMouse)
+      tooltipHost.requestShow(anchor, text, above)
   }
 
   Connections {
