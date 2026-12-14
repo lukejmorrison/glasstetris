@@ -172,6 +172,77 @@ class InstallShTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertTrue(os.path.isfile(os.path.join(self.dest, "GITHUB.txt")))
 
+    def test_diverged_local_main_on_feature_branch_refuses_and_stays_put(self):
+        self.run_install()
+        with open(os.path.join(self.dest, "LOCAL_MAIN.txt"), "w", encoding="utf-8") as handle:
+            handle.write("only local\n")
+        subprocess.check_call(["git", "add", "LOCAL_MAIN.txt"], cwd=self.dest)
+        subprocess.check_call(
+            [
+                "git",
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=t@test",
+                "commit",
+                "-m",
+                "local main",
+            ],
+            cwd=self.dest,
+        )
+        subprocess.check_call(["git", "switch", "-c", "feature/local"], cwd=self.dest)
+        with open(os.path.join(self.dest, "feature.txt"), "w", encoding="utf-8") as handle:
+            handle.write("stay\n")
+        subprocess.check_call(["git", "add", "feature.txt"], cwd=self.dest)
+        subprocess.check_call(
+            [
+                "git",
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=t@test",
+                "commit",
+                "-m",
+                "feature",
+            ],
+            cwd=self.dest,
+        )
+        feature_sha = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=self.dest, text=True
+        ).strip()
+        marker = os.path.join(self.content, "UPSTREAM_ONLY.txt")
+        with open(marker, "w", encoding="utf-8") as handle:
+            handle.write("upstream\n")
+        subprocess.check_call(["git", "add", "UPSTREAM_ONLY.txt"], cwd=self.content)
+        subprocess.check_call(
+            [
+                "git",
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=t@test",
+                "commit",
+                "-m",
+                "upstream",
+            ],
+            cwd=self.content,
+        )
+        subprocess.check_call(["git", "push", "origin", "main"], cwd=self.content)
+        result = self.run_install()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("diverged", result.stderr + result.stdout)
+        self.assertEqual(
+            subprocess.check_output(
+                ["git", "branch", "--show-current"], cwd=self.dest, text=True
+            ).strip(),
+            "feature/local",
+        )
+        self.assertEqual(
+            subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=self.dest, text=True).strip(),
+            feature_sha,
+        )
+        self.assertFalse(os.path.isfile(os.path.join(self.dest, "UPSTREAM_ONLY.txt")))
+
     def test_local_feature_branch_stays_when_updating_from_other_branch(self):
         self.run_install()
         subprocess.check_call(["git", "switch", "-c", "feature/local"], cwd=self.dest)

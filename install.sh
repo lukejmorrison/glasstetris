@@ -69,11 +69,18 @@ find_fetch_remote() {
 
 ensure_fetch_remote() {
   local url="$1"
-  local remote
+  local remote existing_url
   remote="$(find_fetch_remote "$url")"
   if [[ -n "$remote" ]]; then
     printf '%s' "$remote"
     return 0
+  fi
+  if existing_url="$(git remote get-url glasstetris-upstream 2>/dev/null)"; then
+    if repo_urls_match "$existing_url" "$url"; then
+      printf '%s' "glasstetris-upstream"
+      return 0
+    fi
+    die "Remote glasstetris-upstream points at $existing_url but installer expects $url; fix remotes manually"
   fi
   git remote add glasstetris-upstream "$url"
   printf '%s' "glasstetris-upstream"
@@ -110,13 +117,14 @@ update_existing_repo() {
     if git show-ref --verify --quiet "refs/heads/$BRANCH"; then
       if git merge-base --is-ancestor "$BRANCH" "$remote/$BRANCH"; then
         git fetch "$remote" "$BRANCH:$BRANCH"
-      elif ! git merge-base --is-ancestor "$remote/$BRANCH" "$BRANCH"; then
-        warn "Local branch $BRANCH is not a fast-forward of $remote/$BRANCH; leaving it unchanged"
+        git switch "$BRANCH"
+      else
+        die "Local branch $BRANCH has diverged from $remote/$BRANCH; stay on $current_branch, resolve manually"
       fi
     else
       git branch --track "$BRANCH" "$remote/$BRANCH"
+      git switch "$BRANCH"
     fi
-    git switch "$BRANCH"
   fi
   popd >/dev/null
 }
@@ -173,10 +181,18 @@ maybe_install_supercollider() {
     warn "pacman not found; install SuperCollider manually: sudo pacman -S --needed supercollider"
     return 0
   fi
-  if [[ -r /dev/tty ]]; then
+  if { : </dev/tty; } 2>/dev/null; then
     log "Installing SuperCollider via pacman (may prompt for sudo)"
+    local pacman_status=0
+    set +e
     # shellcheck disable=SC2024
     sudo pacman -S --needed supercollider < /dev/tty
+    pacman_status=$?
+    set -e
+    if [[ "$pacman_status" -ne 0 ]]; then
+      warn "SuperCollider install failed (plugin is installed); install music support manually:"
+      log "sudo pacman -S --needed supercollider"
+    fi
   else
     warn "No interactive TTY (e.g. curl | bash); install SuperCollider manually:"
     log "sudo pacman -S --needed supercollider"
