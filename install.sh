@@ -212,6 +212,81 @@ enable_plugin() {
   fi
 }
 
+install_app_launcher_entry() {
+  local icon_dest="${HOME}/.local/share/icons/glass-tetris.svg"
+  local apps_dir="${HOME}/.local/share/applications"
+  local desktop_dest="${apps_dir}/glass-tetris.desktop"
+  local icon_src="${DEST}/assets/glass-tetris.svg"
+  local tmp_desktop icon_dir
+
+  if [[ -f "$icon_src" ]]; then
+    set +e
+    icon_dir="$(dirname "$icon_dest")"
+    if ! mkdir -p "$icon_dir"; then
+      warn "Could not create $icon_dir; skipping launcher icon install"
+    elif ! cp -f "$icon_src" "$icon_dest"; then
+      warn "Could not copy icon to $icon_dest; launcher entry will still be attempted"
+    fi
+    set -e
+  else
+    warn "Icon not found at $icon_src; launcher entry will still be written"
+  fi
+
+  set +e
+  if ! mkdir -p "$apps_dir"; then
+    warn "Could not create $apps_dir; skipping desktop launcher entry"
+    set -e
+    return 0
+  fi
+
+  tmp_desktop="$(mktemp "${apps_dir}/glass-tetris.desktop.XXXXXX" 2>/dev/null)"
+  if [[ -z "${tmp_desktop:-}" || ! -e "$tmp_desktop" ]]; then
+    warn "Could not create temporary desktop entry file in $apps_dir; skipping launcher entry"
+    set -e
+    return 0
+  fi
+
+  if ! cat >"$tmp_desktop" <<EOF
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Glass Tetris
+Comment=Toggle the Glass Tetris Omarchy desktop widget
+Exec=omarchy-shell tonydeagle.tetris toggle
+Icon=${HOME}/.local/share/icons/glass-tetris.svg
+Terminal=false
+Categories=Game;
+Keywords=tetris;widget;desktop;glass;game;
+EOF
+  then
+    warn "Could not write desktop entry; skipping launcher entry"
+    rm -f "$tmp_desktop"
+    set -e
+    return 0
+  fi
+
+  if ! chmod 644 "$tmp_desktop"; then
+    warn "Could not chmod temporary desktop entry; skipping launcher entry"
+    rm -f "$tmp_desktop"
+    set -e
+    return 0
+  fi
+
+  if ! mv -f "$tmp_desktop" "$desktop_dest"; then
+    warn "Could not install desktop entry to $desktop_dest"
+    rm -f "$tmp_desktop"
+    set -e
+    return 0
+  fi
+  set -e
+
+  if command -v update-desktop-database >/dev/null 2>&1; then
+    if ! update-desktop-database "$apps_dir" 2>/dev/null; then
+      warn "update-desktop-database failed for $apps_dir"
+    fi
+  fi
+}
+
 maybe_install_supercollider() {
   if [[ "${GLASSTETRIS_SKIP_SC:-}" == "1" ]]; then
     log "Skipping SuperCollider install (GLASSTETRIS_SKIP_SC=1)"
@@ -248,6 +323,7 @@ main() {
   require_git
   log "Glass Tetris installer (repo=$REPO_URL branch=$BRANCH dest=$DEST)"
   sync_plugin_sources
+  install_app_launcher_entry
   enable_plugin
   maybe_install_supercollider
   log "Done. Rerun this script anytime to update the plugin."

@@ -10,7 +10,7 @@ A modern, frosted-glass mini Tetris desktop widget built as a native **Omarchy S
 curl -fsSL https://raw.githubusercontent.com/lukejmorrison/glasstetris/main/install.sh | bash
 ```
 
-This clones or updates `~/.config/omarchy/plugins/tonydeagle.tetris` from GitHub (`main` by default), prints the installed commit, enables the Omarchy plugin when `omarchy` is available, reloads shell plugins when possible, and installs SuperCollider via `pacman` when needed. On updates, the installer keeps `origin` on [lukejmorrison/glasstetris](https://github.com/lukejmorrison/glasstetris) so Omaplug update checks work, and renames a different existing `origin` to `upstream` when needed. **Rerun the same command anytime to fast-forward an existing install** (the plugin checkout must already be on the tracked branch—if you are on another branch, the installer refuses and tells you to `git switch main` first).
+This clones or updates `~/.config/omarchy/plugins/tonydeagle.tetris` from GitHub (`main` by default), prints the installed commit, installs a **Glass Tetris** app launcher entry (`~/.local/share/applications/glass-tetris.desktop` and icon) so you can toggle the widget from the Omarchy app launcher, enables the Omarchy plugin when `omarchy` is available, reloads shell plugins when possible, and installs SuperCollider via `pacman` when needed. On updates, the installer keeps `origin` on [lukejmorrison/glasstetris](https://github.com/lukejmorrison/glasstetris) so Omaplug update checks work, and renames a different existing `origin` to `upstream` when needed. **Rerun the same command anytime to fast-forward an existing install** (the plugin checkout must already be on the tracked branch—if you are on another branch, the installer refuses and tells you to `git switch main` first).
 
 Override defaults with environment variables:
 
@@ -78,7 +78,9 @@ hyprctl reload
 
 ### Optional: App Launcher Entry (Reopen After Closing)
 
-To reopen or toggle the widget from the Omarchy app launcher (`Super + Space`) after clicking `✕`:
+The one-line installer already writes `~/.local/share/applications/glass-tetris.desktop` and copies the icon into `~/.local/share/icons/glass-tetris.svg`, so you can toggle the widget from the Omarchy app launcher (`Super + Space`) after clicking `✕`.
+
+If you installed without `install.sh` or want to recreate the entry by hand:
 
 ```bash
 mkdir -p ~/.local/share/applications ~/.local/share/icons
@@ -93,7 +95,7 @@ Comment=Toggle the Glass Tetris Omarchy desktop widget
 Exec=omarchy-shell tonydeagle.tetris toggle
 Icon=$HOME/.local/share/icons/glass-tetris.svg
 Terminal=false
-Categories=Game;Utility;
+Categories=Game;
 Keywords=tetris;widget;desktop;glass;game;
 EOF
 ```

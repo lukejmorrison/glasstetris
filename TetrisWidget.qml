@@ -799,7 +799,12 @@ PanelWindow {
 
               // Sound Mute / Unmute (muted by default)
               Rectangle {
+                id: soundBtn
                 width: win.headerBtnW; height: win.headerBtnH; radius: 7
+
+                Accessible.role: Accessible.Button
+                Accessible.name: win.soundEnabled ? "Mute sound" : "Unmute sound"
+                Accessible.description: "Toggle sound effects and live music"
                 color: soundArea.containsMouse || win.soundEnabled
                   ? Util.alpha(win.accentColor, win.soundEnabled ? 0.26 : 0.16)
                   : Qt.rgba(1, 1, 1, 0.07)
@@ -837,11 +842,24 @@ PanelWindow {
                     win.toggleSound()
                   }
                 }
+
+                TooltipBinder {
+                  tooltipHost: tooltipLayer
+                  anchor: soundBtn
+                  text: (win.soundEnabled ? "Mute sound" : "Unmute sound") + " (M)"
+                  above: true
+                  mouseArea: soundArea
+                }
               }
 
               // Pin (Desktop vs On Top)
               Rectangle {
+                id: pinBtn
                 width: win.headerBtnW; height: win.headerBtnH; radius: 7
+
+                Accessible.role: Accessible.Button
+                Accessible.name: win.alwaysOnTop ? "Pin to overlay layer" : "Pin to desktop layer"
+                Accessible.description: "Toggle whether the widget floats above windows or sits on the desktop"
                 color: pinArea.containsMouse || win.alwaysOnTop
                   ? Util.alpha(win.accentColor, win.alwaysOnTop ? 0.28 : 0.16)
                   : Qt.rgba(1, 1, 1, 0.07)
@@ -867,11 +885,24 @@ PanelWindow {
                     win.settingsModified({ alwaysOnTop: !win.alwaysOnTop })
                   }
                 }
+
+                TooltipBinder {
+                  tooltipHost: tooltipLayer
+                  anchor: pinBtn
+                  text: win.alwaysOnTop ? "Use desktop layer" : "Float above windows"
+                  above: true
+                  mouseArea: pinArea
+                }
               }
 
               // Style / Palette / Size Drawer Toggle
               Rectangle {
+                id: styleBtn
                 width: win.headerBtnW; height: win.headerBtnH; radius: 7
+
+                Accessible.role: Accessible.Button
+                Accessible.name: win.styleDrawerOpen ? "Close style drawer" : "Open style drawer"
+                Accessible.description: "Palette, glass, size, sound, and layer settings"
                 color: styleArea.containsMouse || win.styleDrawerOpen
                   ? Util.alpha(win.accentColor, win.styleDrawerOpen ? 0.28 : 0.16)
                   : Qt.rgba(1, 1, 1, 0.07)
@@ -899,11 +930,30 @@ PanelWindow {
                     win.styleDrawerOpen = !win.styleDrawerOpen
                   }
                 }
+
+                TooltipBinder {
+                  tooltipHost: tooltipLayer
+                  anchor: styleBtn
+                  text: win.styleDrawerOpen ? "Close appearance settings" : "Appearance and settings"
+                  above: true
+                  mouseArea: styleArea
+                }
               }
 
               // Play / Pause
               Rectangle {
+                id: pauseBtn
                 width: win.headerBtnW; height: win.headerBtnH; radius: 7
+
+                Accessible.role: Accessible.Button
+                Accessible.name: win.gamePhase === "playing"
+                  ? "Pause game"
+                  : (win.gamePhase === "gameover"
+                    ? "Restart game"
+                    : (win.gamePhase === "ready" ? "Play" : "Resume game"))
+                Accessible.description: win.gamePhase === "gameover"
+                  ? "Start a new game after game over"
+                  : "Pause or resume the current game"
                 color: pauseArea.containsMouse
                   ? Util.alpha(win.accentColor, 0.22)
                   : Qt.rgba(1, 1, 1, 0.07)
@@ -925,11 +975,32 @@ PanelWindow {
                   cursorShape: Qt.PointingHandCursor
                   onClicked: win.actionTogglePause()
                 }
+
+                TooltipBinder {
+                  tooltipHost: tooltipLayer
+                  anchor: pauseBtn
+                  text: {
+                    if (win.gamePhase === "playing")
+                      return "Pause (P or Enter)"
+                    if (win.gamePhase === "gameover")
+                      return "Restart (P or Enter)"
+                    if (win.gamePhase === "ready")
+                      return "Play (P or Enter)"
+                    return "Resume (P or Enter)"
+                  }
+                  above: true
+                  mouseArea: pauseArea
+                }
               }
 
               // Restart
               Rectangle {
+                id: restartBtn
                 width: win.headerBtnW; height: win.headerBtnH; radius: 7
+
+                Accessible.role: Accessible.Button
+                Accessible.name: "Restart game"
+                Accessible.description: "Start a new game from the beginning"
                 color: restartArea.containsMouse
                   ? Util.alpha(win.accentColor, 0.22)
                   : Qt.rgba(1, 1, 1, 0.07)
@@ -952,11 +1023,24 @@ PanelWindow {
                   cursorShape: Qt.PointingHandCursor
                   onClicked: win.actionRestart()
                 }
+
+                TooltipBinder {
+                  tooltipHost: tooltipLayer
+                  anchor: restartBtn
+                  text: "Restart game (R)"
+                  above: true
+                  mouseArea: restartArea
+                }
               }
 
               // Close widget
               Rectangle {
+                id: closeBtn
                 width: win.headerBtnW; height: win.headerBtnH; radius: 7
+
+                Accessible.role: Accessible.Button
+                Accessible.name: "Close widget"
+                Accessible.description: "Hide the Glass Tetris widget"
                 color: closeArea.containsMouse
                   ? Util.alpha("#fb7185", 0.30)
                   : Qt.rgba(1, 1, 1, 0.07)
@@ -981,6 +1065,14 @@ PanelWindow {
                   cursorShape: Qt.PointingHandCursor
                   onClicked: win.actionClose()
                 }
+
+                TooltipBinder {
+                  tooltipHost: tooltipLayer
+                  anchor: closeBtn
+                  text: "Close widget"
+                  above: true
+                  mouseArea: closeArea
+                }
               }
             }
           }
@@ -1001,6 +1093,10 @@ PanelWindow {
               border.width: 1
               border.color: Qt.rgba(1, 1, 1, 0.14)
               clip: true
+
+              Accessible.role: Accessible.Button
+              Accessible.name: "Game board"
+              Accessible.description: "Click to focus the widget and resume when paused or ready"
 
               Canvas {
                 id: boardCanvas
@@ -1131,13 +1227,27 @@ PanelWindow {
 
               // Click on playfield focuses (and resumes if paused/ready)
               MouseArea {
+                id: boardMouse
                 anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
                 onClicked: {
                   win.focusWidget()
                   if (win.gamePhase === "ready" || win.gamePhase === "paused") {
                     win.actionPlayOrResume()
                   }
                 }
+              }
+
+              TooltipBinder {
+                tooltipHost: tooltipLayer
+                anchor: boardWell
+                text: (win.gamePhase === "ready" || win.gamePhase === "paused")
+                  ? "Focus and resume (P or Enter)"
+                  : "Focus game board"
+                forceOutsideBoard: true
+                above: true
+                mouseArea: boardMouse
               }
 
               // Floating Line-Clear Score Banner
@@ -1204,6 +1314,12 @@ PanelWindow {
                     width: win.isLarge ? 136 : 112
                     height: win.isLarge ? 36 : 30
                     radius: win.isLarge ? 18 : 15
+
+                    Accessible.role: Accessible.Button
+                    Accessible.name: win.gamePhase === "gameover"
+                      ? "Play again"
+                      : (win.gamePhase === "paused" ? "Resume" : "Play")
+                    Accessible.description: "Start or continue the game from the overlay"
                     color: ctaMouse.containsMouse
                       ? Util.alpha(win.accentColor, 0.36)
                       : Util.alpha(win.accentColor, 0.24)
@@ -1232,6 +1348,17 @@ PanelWindow {
                         if (win.gamePhase === "gameover") win.actionRestart()
                         else win.actionPlayOrResume()
                       }
+                    }
+
+                    TooltipBinder {
+                      tooltipHost: tooltipLayer
+                      anchor: ctaBtn
+                      text: win.gamePhase === "gameover"
+                        ? "Play again (R)"
+                        : (win.gamePhase === "paused" ? "Resume (P or Enter)" : "Play (P or Enter)")
+                      forceOutsideBoard: true
+                      above: false
+                      mouseArea: ctaMouse
                     }
                   }
 
@@ -1307,9 +1434,15 @@ PanelWindow {
 
               // HOLD Glass Card (clickable!)
               Rectangle {
+                id: holdCard
                 width: parent.width
                 height: win.isLarge ? 78 : 58
                 radius: win.isLarge ? 13 : 11
+
+                Accessible.role: Accessible.Button
+                Accessible.name: "Hold piece"
+                Accessible.description: "Swap the falling piece with the hold queue"
+
                 color: holdMouse.containsMouse
                   ? Util.alpha(win.accentColor, 0.14)
                   : Qt.rgba(1, 1, 1, 0.06)
@@ -1348,6 +1481,14 @@ PanelWindow {
                   hoverEnabled: true
                   cursorShape: Qt.PointingHandCursor
                   onClicked: win.actionHold()
+                }
+
+                TooltipBinder {
+                  tooltipHost: tooltipLayer
+                  anchor: holdCard
+                  text: "Hold piece (C or Shift)"
+                  above: true
+                  mouseArea: holdMouse
                 }
               }
 
@@ -1496,10 +1637,37 @@ PanelWindow {
               ]
 
               delegate: Rectangle {
+                id: controlBtn
                 required property var modelData
+                readonly property string tipLabel: {
+                  switch (modelData.id) {
+                  case "left": return "Move left (← or A)"
+                  case "down": return "Soft drop (↓ or S)"
+                  case "rot": return "Rotate clockwise (↑, W or X)"
+                  case "right": return "Move right (→ or D)"
+                  case "drop": return "Hard drop (Space)"
+                  case "hold": return "Hold piece (C or Shift)"
+                  default: return ""
+                  }
+                }
+                readonly property string a11yName: {
+                  switch (modelData.id) {
+                  case "left": return "Move left"
+                  case "down": return "Soft drop"
+                  case "rot": return "Rotate"
+                  case "right": return "Move right"
+                  case "drop": return "Hard drop"
+                  case "hold": return "Hold piece"
+                  default: return "Control"
+                  }
+                }
                 width: modelData.kind === "drop" ? controlRow.dropW : (modelData.kind === "hold" ? controlRow.holdW : controlRow.stdW)
                 height: win.controlsH
                 radius: win.isLarge ? 10 : 8
+
+                Accessible.role: Accessible.Button
+                Accessible.name: a11yName
+                Accessible.description: tipLabel
                 color: btnArea.containsMouse
                   ? Util.alpha(win.accentColor, modelData.id === "drop" ? 0.34 : 0.20)
                   : (modelData.id === "drop" ? Util.alpha(win.accentColor, 0.16) : Qt.rgba(1, 1, 1, 0.07))
@@ -1531,6 +1699,14 @@ PanelWindow {
                     else if (modelData.id === "drop") win.actionHardDrop()
                     else if (modelData.id === "hold") win.actionHold()
                   }
+                }
+
+                TooltipBinder {
+                  tooltipHost: tooltipLayer
+                  anchor: controlBtn
+                  text: tipLabel
+                  above: false
+                  mouseArea: btnArea
                 }
               }
             }
@@ -1596,6 +1772,7 @@ PanelWindow {
               model: Engine.PALETTE_ORDER
 
               delegate: Rectangle {
+                id: palBtn
                 required property string modelData
                 readonly property var pal: Engine.getPalette(modelData)
                 readonly property bool selected: win.paletteId === modelData
@@ -1605,6 +1782,10 @@ PanelWindow {
                 color: selected ? Util.alpha(pal.swatch, 0.28) : Qt.rgba(1, 1, 1, 0.07)
                 border.width: 1
                 border.color: selected ? pal.swatch : Qt.rgba(1, 1, 1, 0.14)
+
+                Accessible.role: Accessible.Button
+                Accessible.name: "Palette " + pal.label
+                Accessible.description: "Switch color palette to " + pal.label
 
                 Row {
                   id: palRow
@@ -1624,11 +1805,21 @@ PanelWindow {
                 }
 
                 MouseArea {
+                  id: palMouse
                   anchors.fill: parent
+                  hoverEnabled: true
                   cursorShape: Qt.PointingHandCursor
                   onClicked: {
                     win.settingsModified({ paletteId: modelData })
                   }
+                }
+
+                TooltipBinder {
+                  tooltipHost: tooltipLayer
+                  anchor: palBtn
+                  text: "Palette: " + pal.label
+                  above: false
+                  mouseArea: palMouse
                 }
               }
             }
@@ -1655,6 +1846,7 @@ PanelWindow {
                   { id: "deep", label: strings.t("glassDeep") }
                 ]
                 delegate: Rectangle {
+                  id: glassBtn
                   required property var modelData
                   readonly property bool selected: win.glassMode === modelData.id
                   width: Math.floor((styleContent.width - 12) / 3)
@@ -1664,6 +1856,10 @@ PanelWindow {
                   border.width: 1
                   border.color: selected ? win.accentColor : Qt.rgba(1, 1, 1, 0.13)
 
+                  Accessible.role: Accessible.Button
+                  Accessible.name: "Glass " + modelData.label
+                  Accessible.description: "Set glass opacity to " + modelData.label
+
                   PlainText {
                     anchors.centerIn: parent
                     text: modelData.label
@@ -1672,11 +1868,21 @@ PanelWindow {
                     font.bold: selected
                   }
                   MouseArea {
+                    id: glassMouse
                     anchors.fill: parent
+                    hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
                       win.settingsModified({ glassMode: modelData.id })
                     }
+                  }
+
+                  TooltipBinder {
+                    tooltipHost: tooltipLayer
+                    anchor: glassBtn
+                    text: "Glass: " + modelData.label
+                    above: false
+                    mouseArea: glassMouse
                   }
                 }
               }
@@ -1711,6 +1917,7 @@ PanelWindow {
                     { id: "large", label: strings.t("sizeLarge") }
                   ]
                   delegate: Rectangle {
+                    id: sizeBtn
                     required property var modelData
                     readonly property bool selected: win.sizeMode === modelData.id
                     width: Math.floor((parent.width - 5) / 2)
@@ -1720,6 +1927,10 @@ PanelWindow {
                     border.width: 1
                     border.color: selected ? win.accentColor : Qt.rgba(1, 1, 1, 0.13)
 
+                    Accessible.role: Accessible.Button
+                    Accessible.name: "Size " + modelData.label
+                    Accessible.description: "Set widget size to " + modelData.label
+
                     PlainText {
                       anchors.centerIn: parent
                       text: modelData.label
@@ -1728,11 +1939,21 @@ PanelWindow {
                       font.bold: selected
                     }
                     MouseArea {
+                      id: sizeMouse
                       anchors.fill: parent
+                      hoverEnabled: true
                       cursorShape: Qt.PointingHandCursor
                       onClicked: {
                         win.settingsModified({ sizeMode: modelData.id })
                       }
+                    }
+
+                    TooltipBinder {
+                      tooltipHost: tooltipLayer
+                      anchor: sizeBtn
+                      text: "Size: " + modelData.label
+                      above: false
+                      mouseArea: sizeMouse
                     }
                   }
                 }
@@ -1753,12 +1974,17 @@ PanelWindow {
               }
 
               Rectangle {
+                id: drawerSoundBtn
                 width: parent.width
                 height: 24
                 radius: 8
                 color: win.soundEnabled ? Util.alpha(win.accentColor, 0.26) : Qt.rgba(1, 1, 1, 0.07)
                 border.width: 1
                 border.color: win.soundEnabled ? win.accentColor : Qt.rgba(1, 1, 1, 0.13)
+
+                Accessible.role: Accessible.Button
+                Accessible.name: win.soundEnabled ? "Mute sound" : "Unmute sound"
+                Accessible.description: "Toggle sound effects and live music"
 
                 PlainText {
                   anchors.centerIn: parent
@@ -1768,9 +1994,19 @@ PanelWindow {
                   font.bold: win.soundEnabled
                 }
                 MouseArea {
+                  id: drawerSoundMouse
                   anchors.fill: parent
+                  hoverEnabled: true
                   cursorShape: Qt.PointingHandCursor
                   onClicked: win.toggleSound()
+                }
+
+                TooltipBinder {
+                  tooltipHost: tooltipLayer
+                  anchor: drawerSoundBtn
+                  text: (win.soundEnabled ? "Mute sound" : "Unmute sound") + " (M)"
+                  above: false
+                  mouseArea: drawerSoundMouse
                 }
               }
             }
@@ -1801,6 +2037,7 @@ PanelWindow {
                   { id: "glassline", label: strings.t("profileGlassline") }
                 ]
                 delegate: Rectangle {
+                  id: musicBtn
                   required property var modelData
                   readonly property bool selected: win.audioProfile === modelData.id
                   width: Math.floor((parent.width - 15) / 4)
@@ -1809,6 +2046,10 @@ PanelWindow {
                   color: selected ? Util.alpha(win.accentColor, 0.26) : Qt.rgba(1, 1, 1, 0.07)
                   border.width: 1
                   border.color: selected ? win.accentColor : Qt.rgba(1, 1, 1, 0.13)
+
+                  Accessible.role: Accessible.Button
+                  Accessible.name: "Music profile " + modelData.label
+                  Accessible.description: "Switch live music profile to " + modelData.label
 
                   PlainText {
                     anchors.centerIn: parent
@@ -1822,12 +2063,22 @@ PanelWindow {
                     font.bold: selected
                   }
                   MouseArea {
+                    id: musicMouse
                     anchors.fill: parent
+                    hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
                       win.settingsModified({ audioProfile: modelData.id })
                       win.audioTrigger("go", modelData.id)
                     }
+                  }
+
+                  TooltipBinder {
+                    tooltipHost: tooltipLayer
+                    anchor: musicBtn
+                    text: "Music: " + modelData.label
+                    above: false
+                    mouseArea: musicMouse
                   }
                 }
               }
@@ -1840,12 +2091,17 @@ PanelWindow {
             spacing: 6
 
             Rectangle {
+              id: drawerLayerBtn
               width: Math.floor((parent.width - 6) * 0.54)
               height: 26
               radius: 8
               color: Qt.rgba(1, 1, 1, 0.08)
               border.width: 1
               border.color: win.alwaysOnTop ? win.accentColor : Qt.rgba(1, 1, 1, 0.15)
+
+              Accessible.role: Accessible.Button
+              Accessible.name: win.alwaysOnTop ? "Pin to overlay layer" : "Pin to desktop layer"
+              Accessible.description: "Toggle desktop vs overlay layer"
 
               PlainText {
                 anchors.centerIn: parent
@@ -1855,21 +2111,36 @@ PanelWindow {
                 font.bold: true
               }
               MouseArea {
+                id: drawerLayerMouse
                 anchors.fill: parent
+                hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 onClicked: {
                   win.settingsModified({ alwaysOnTop: !win.alwaysOnTop })
                 }
               }
+
+              TooltipBinder {
+                tooltipHost: tooltipLayer
+                anchor: drawerLayerBtn
+                text: win.alwaysOnTop ? "Use desktop layer" : "Float above windows"
+                above: false
+                mouseArea: drawerLayerMouse
+              }
             }
 
             Rectangle {
+              id: resetPosBtn
               width: Math.floor((parent.width - 6) * 0.46)
               height: 26
               radius: 8
               color: Qt.rgba(1, 1, 1, 0.08)
               border.width: 1
               border.color: Qt.rgba(1, 1, 1, 0.15)
+
+              Accessible.role: Accessible.Button
+              Accessible.name: "Reset position"
+              Accessible.description: "Move the widget back to its default screen position"
 
               PlainText {
                 anchors.centerIn: parent
@@ -1878,17 +2149,48 @@ PanelWindow {
                 font.pixelSize: 10
               }
               MouseArea {
+                id: resetPosMouse
                 anchors.fill: parent
+                hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 onClicked: {
                   win.resetPosition()
                   win.styleDrawerOpen = false
                 }
               }
+
+              TooltipBinder {
+                tooltipHost: tooltipLayer
+                anchor: resetPosBtn
+                text: "Reset widget position"
+                above: false
+                mouseArea: resetPosMouse
+              }
             }
           }
         }
       }
+    }
+
+  }
+
+  TooltipHost {
+    id: tooltipLayer
+    anchors.fill: parent
+    z: 10000
+    cardRoot: card
+    avoidRectSource: boardWell
+  }
+
+  Connections {
+    target: win
+    function onStyleDrawerOpenChanged() {
+      if (!win.styleDrawerOpen)
+        tooltipLayer.hideNow()
+    }
+    function onWidgetVisibleChanged() {
+      if (!win.widgetVisible)
+        tooltipLayer.hideNow()
     }
   }
 }

@@ -1,5 +1,6 @@
 """Integration tests for install.sh using temp HOME and a local bare upstream."""
 
+import hashlib
 import os
 import shutil
 import subprocess
@@ -91,6 +92,10 @@ class InstallShTest(unittest.TestCase):
             cwd=self.bare,
         )
         self.dest = os.path.join(self._home, ".config", "omarchy", "plugins", "tonydeagle.tetris")
+        self.desktop_path = os.path.join(
+            self._home, ".local", "share", "applications", "glass-tetris.desktop"
+        )
+        self.icon_path = os.path.join(self._home, ".local", "share", "icons", "glass-tetris.svg")
         self.env = {
             **os.environ,
             "HOME": self._home,
@@ -111,6 +116,38 @@ class InstallShTest(unittest.TestCase):
         return subprocess.run(
             ["bash", INSTALL_SH],
             env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def expected_desktop_text(self):
+        home = self._home
+        return textwrap.dedent(
+            f"""\
+            [Desktop Entry]
+            Version=1.0
+            Type=Application
+            Name=Glass Tetris
+            Comment=Toggle the Glass Tetris Omarchy desktop widget
+            Exec=omarchy-shell tonydeagle.tetris toggle
+            Icon={home}/.local/share/icons/glass-tetris.svg
+            Terminal=false
+            Categories=Game;
+            Keywords=tetris;widget;desktop;glass;game;
+            """
+        )
+
+    def file_sha256(self, path):
+        digest = hashlib.sha256()
+        with open(path, "rb") as handle:
+            for chunk in iter(lambda: handle.read(65536), b""):
+                digest.update(chunk)
+        return digest.hexdigest()
+
+    def desktop_validate(self):
+        return subprocess.run(
+            ["desktop-file-validate", self.desktop_path],
             capture_output=True,
             text=True,
             check=False,
@@ -429,7 +466,18 @@ class InstallShTest(unittest.TestCase):
 
         tool_bin = os.path.join(self._work, "install-tool-bin")
         os.makedirs(tool_bin, exist_ok=True)
-        for tool in ("git", "dirname", "mkdir", "env", "bash"):
+        for tool in (
+            "git",
+            "dirname",
+            "mkdir",
+            "env",
+            "bash",
+            "cp",
+            "chmod",
+            "mv",
+            "mktemp",
+            "cat",
+        ):
             tool_exe = shutil.which(tool) or f"/usr/bin/{tool}"
             os.symlink(tool_exe, os.path.join(tool_bin, tool), target_is_directory=False)
         minimal_path = os.pathsep.join([sc_bin, tool_bin])
@@ -463,6 +511,126 @@ class InstallShTest(unittest.TestCase):
         self.assertEqual(self._git("rev-parse", "HEAD"), detached_sha)
         self.assertEqual(self._git("branch", "--show-current"), "")
 
+
+    def test_fresh_install_writes_launcher_entry_and_icon(self):
+        result = self.run_install()
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertTrue(os.path.isfile(self.icon_path))
+        self.assertTrue(os.path.isfile(self.desktop_path))
+        with open(self.desktop_path, encoding="utf-8") as handle:
+            self.assertEqual(handle.read(), self.expected_desktop_text())
+        validate = self.desktop_validate()
+        self.assertEqual(validate.returncode, 0, validate.stdout + validate.stderr)
+
+    def test_launcher_entry_rerun_is_byte_identical(self):
+        self.run_install()
+        first_desktop = self.file_sha256(self.desktop_path)
+        first_icon = self.file_sha256(self.icon_path)
+        result = self.run_install()
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertEqual(self.file_sha256(self.desktop_path), first_desktop)
+        self.assertEqual(self.file_sha256(self.icon_path), first_icon)
+
+    def test_overwrites_handmade_launcher_entry(self):
+        apps_dir = os.path.dirname(self.desktop_path)
+        os.makedirs(apps_dir, exist_ok=True)
+        handmade = textwrap.dedent(
+            f"""\
+            [Desktop Entry]
+            Version=1.0
+            Type=Application
+            Name=Glass Tetris
+            Comment=Old comment
+            Exec=omarchy-shell tonydeagle.tetris toggle
+            Icon={self._home}/.local/share/icons/glass-tetris.svg
+            Terminal=false
+            Categories=Game;Utility;
+            Keywords=old;
+            """
+        )
+        with open(self.desktop_path, "w", encoding="utf-8") as handle:
+            handle.write(handmade)
+        result = self.run_install()
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        with open(self.desktop_path, encoding="utf-8") as handle:
+            self.assertEqual(handle.read(), self.expected_desktop_text())
+        self.assertNotIn("Utility", open(self.desktop_path, encoding="utf-8").read())
+
+    def test_missing_update_desktop_database_does_not_fail_install(self):
+        minimal_bin = os.path.join(self._work, "no-udb-bin")
+        os.makedirs(minimal_bin, exist_ok=True)
+        for tool in (
+            "git",
+            "bash",
+            "dirname",
+            "mkdir",
+            "env",
+            "cp",
+            "chmod",
+            "mv",
+            "mktemp",
+            "cat",
+        ):
+            exe = shutil.which(tool) or f"/usr/bin/{tool}"
+            link = os.path.join(minimal_bin, tool)
+            if not os.path.lexists(link):
+                os.symlink(exe, link, target_is_directory=False)
+        env = {
+            **self.env,
+            "PATH": f"{self._bin}:{minimal_bin}",
+        }
+        result = subprocess.run(
+            ["bash", INSTALL_SH],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertTrue(os.path.isfile(self.desktop_path))
+
+    def test_missing_icon_warns_and_still_writes_desktop_entry(self):
+        asset_in_repo = os.path.join(self.content, "assets", "glass-tetris.svg")
+        self.assertTrue(os.path.isfile(asset_in_repo))
+        os.remove(asset_in_repo)
+        subprocess.check_call(["git", "add", "assets/glass-tetris.svg"], cwd=self.content)
+        subprocess.check_call(
+            [
+                "git",
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=t@test",
+                "commit",
+                "-m",
+                "drop icon for launcher test",
+            ],
+            cwd=self.content,
+        )
+        subprocess.check_call(["git", "push", "origin", "main"], cwd=self.content)
+        result = self.run_install()
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        combined = result.stderr + result.stdout
+        self.assertIn("Icon not found", combined)
+        self.assertFalse(os.path.isfile(self.icon_path))
+        with open(self.desktop_path, encoding="utf-8") as handle:
+            self.assertEqual(handle.read(), self.expected_desktop_text())
+
+    def test_launcher_entry_failure_warns_and_install_continues(self):
+        self.run_install()
+        apps_dir = os.path.dirname(self.desktop_path)
+        os.chmod(apps_dir, 0o555)
+        try:
+            result = self.run_install()
+        finally:
+            os.chmod(apps_dir, 0o755)
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        combined = result.stderr + result.stdout
+        self.assertIn("skipping launcher entry", combined)
+        self.assertIn("Done.", combined)
+        with open(self._log, encoding="utf-8") as handle:
+            log = handle.read()
+        self.assertIn("omarchy plugin enable", log)
 
     def test_untracked_file_blocks_fast_forward_and_stays_intact(self):
         self.run_install()
