@@ -1621,19 +1621,20 @@ PanelWindow {
             height: win.controlsH
             spacing: win.isLarge ? 6 : 5
 
-            readonly property int availW: width - spacing * 5
-            readonly property int stdW: Math.floor(availW * 0.16)
+            readonly property int availW: width - spacing * 6
+            readonly property int stdW: Math.floor(availW * 0.125)
             readonly property int dropW: Math.floor(availW * 0.19)
-            readonly property int holdW: availW - stdW * 4 - dropW
+            readonly property int holdW: availW - stdW * 5 - dropW
 
             Repeater {
               model: [
-                { id: "left",  label: "◀",    kind: "std" },
-                { id: "down",  label: "▼",    kind: "std" },
-                { id: "rot",   label: "↻",    kind: "std" },
-                { id: "right", label: "▶",    kind: "std" },
-                { id: "drop",  label: "⤓",    kind: "drop" },
-                { id: "hold",  label: "HOLD", kind: "hold" }
+                { id: "left",   label: "◀",    kind: "std" },
+                { id: "down",   label: "▼",    kind: "std" },
+                { id: "rotccw", label: "↺",    kind: "std" },
+                { id: "rotcw",  label: "↻",    kind: "std" },
+                { id: "right",  label: "▶",    kind: "std" },
+                { id: "drop",   label: "⤓",    kind: "drop" },
+                { id: "hold",   label: "HOLD", kind: "hold" }
               ]
 
               delegate: Rectangle {
@@ -1643,7 +1644,8 @@ PanelWindow {
                   switch (modelData.id) {
                   case "left": return "Move left (← or A)"
                   case "down": return "Soft drop (↓ or S)"
-                  case "rot": return "Rotate clockwise (↑, W or X)"
+                  case "rotccw": return "Rotate counter-clockwise (Z)"
+                  case "rotcw": return "Rotate clockwise (↑, W or X)"
                   case "right": return "Move right (→ or D)"
                   case "drop": return "Hard drop (Space)"
                   case "hold": return "Hold piece (C or Shift)"
@@ -1654,7 +1656,8 @@ PanelWindow {
                   switch (modelData.id) {
                   case "left": return "Move left"
                   case "down": return "Soft drop"
-                  case "rot": return "Rotate"
+                  case "rotccw": return "Rotate counter-clockwise"
+                  case "rotcw": return "Rotate clockwise"
                   case "right": return "Move right"
                   case "drop": return "Hard drop"
                   case "hold": return "Hold piece"
@@ -1678,12 +1681,31 @@ PanelWindow {
                 scale: btnArea.pressed ? 0.93 : 1.0
                 Behavior on scale { NumberAnimation { duration: Style.duration(80) } }
 
-                PlainText {
+                Item {
                   anchors.centerIn: parent
-                  text: modelData.label
-                  color: win.textColor
-                  font.pixelSize: modelData.id === "hold" ? (win.isLarge ? 11 : 9) : (win.isLarge ? 14 : 11)
-                  font.bold: true
+                  width: rotateIcon.visible ? rotateIcon.width : controlLabel.implicitWidth
+                  height: rotateIcon.visible ? rotateIcon.height : controlLabel.implicitHeight
+
+                  PlainText {
+                    id: controlLabel
+                    anchors.centerIn: parent
+                    visible: modelData.id !== "rotccw" && modelData.id !== "rotcw"
+                    text: modelData.label
+                    color: win.textColor
+                    font.pixelSize: modelData.id === "hold"
+                      ? (win.isLarge ? 11 : 9)
+                      : (win.isLarge ? 14 : 11)
+                    font.bold: true
+                  }
+
+                  RotateArrowIcon {
+                    id: rotateIcon
+                    anchors.centerIn: parent
+                    visible: modelData.id === "rotccw" || modelData.id === "rotcw"
+                    clockwise: modelData.id === "rotcw"
+                    iconColor: win.textColor
+                    iconSize: win.isLarge ? 22 : 18
+                  }
                 }
 
                 MouseArea {
@@ -1695,7 +1717,8 @@ PanelWindow {
                     if (modelData.id === "left") win.actionMove(-1, 0)
                     else if (modelData.id === "right") win.actionMove(1, 0)
                     else if (modelData.id === "down") win.actionMove(0, 1)
-                    else if (modelData.id === "rot") win.actionRotate(1)
+                    else if (modelData.id === "rotccw") win.actionRotate(-1)
+                    else if (modelData.id === "rotcw") win.actionRotate(1)
                     else if (modelData.id === "drop") win.actionHardDrop()
                     else if (modelData.id === "hold") win.actionHold()
                   }
