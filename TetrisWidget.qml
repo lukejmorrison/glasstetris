@@ -141,7 +141,7 @@ PanelWindow {
     audioLoader.item.play(kind)
   }
 
-  // Live music. Trigger rate (keys, falling pieces) drives pitch density and volume.
+  // Glassline. Drop interval sets the tempo; trigger rate pushes tempo and volume.
   Process {
     id: audioflo
     command: ["/usr/bin/python3", "-u", win.audiofloBridgePath()]

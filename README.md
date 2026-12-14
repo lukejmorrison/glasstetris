@@ -11,7 +11,7 @@ A modern, frosted-glass mini Tetris desktop widget built as a native **Omarchy S
 - **Modern Guideline Tetris** — 7-bag randomizer, SRS rotation with wall kicks, ghost landing preview, Hold piece, 3-piece Next queue, lock delay, combos, Back-to-Back Tetris bonuses, and persistent high score.
 - **Two Sizes** — switch between **Mini** (`296 × 480`) and **Large** (`390 × 616`) right from the style drawer.
 - **Crystalline Sound Effects** — 9 lightweight synthesized glass audio cues via `QtMultimedia`, **muted by default** (zero audio streams until unmuted).
-- **Audioflo** — live music from SuperCollider. Key taps, falling pieces, locks, and line clears drive the rhythm and the volume. Pause, close, or click away and it fades out.
+- **Audioflo** — original instrumental chiptune from SuperCollider. Drop speed sets the tempo, and faster play pushes the tempo and the volume. Level 5 opens a brighter B section. Pause, close, or click away and it stops.
 - **Full Desktop Control** — click the widget to focus keyboard controls (auto-pauses when you click another window), drag the header bar anywhere on screen, use the tactile bottom mouse buttons, or close (`✕`) and reopen anytime.
 
 ## Installation

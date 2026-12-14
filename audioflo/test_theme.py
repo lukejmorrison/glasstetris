@@ -103,6 +103,27 @@ console.log([1, 2, 5, 6, 11, 15, 20].map(drop).join(' '));
         self.assertEqual(got, expect)
 
 
+class EngineClockTest(unittest.TestCase):
+    def test_engine_reads_the_score_and_the_same_step_formula(self):
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "engine.scd")
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+        for token in (
+            "theme.seq",
+            "bpmSlow",
+            "bpmFast",
+            "intervalSlow",
+            "driveBoost",
+            "levelB",
+            "af_pulse",
+            "af_tri",
+            "af_noise",
+            "/audioflo",
+            "60 / rate / 4",
+        ):
+            self.assertIn(token, text)
+
+
 class BridgeLineTest(unittest.TestCase):
     def test_parse_trigger_line(self):
         self.assertIsNone(bridge.parse_line("   "))
