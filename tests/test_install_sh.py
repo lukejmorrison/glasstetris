@@ -616,6 +616,22 @@ class InstallShTest(unittest.TestCase):
         with open(self.desktop_path, encoding="utf-8") as handle:
             self.assertEqual(handle.read(), self.expected_desktop_text())
 
+    def test_launcher_entry_failure_warns_and_install_continues(self):
+        self.run_install()
+        apps_dir = os.path.dirname(self.desktop_path)
+        os.chmod(apps_dir, 0o555)
+        try:
+            result = self.run_install()
+        finally:
+            os.chmod(apps_dir, 0o755)
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        combined = result.stderr + result.stdout
+        self.assertIn("skipping launcher entry", combined)
+        self.assertIn("Done.", combined)
+        with open(self._log, encoding="utf-8") as handle:
+            log = handle.read()
+        self.assertIn("omarchy plugin enable", log)
+
     def test_untracked_file_blocks_fast_forward_and_stays_intact(self):
         self.run_install()
         blocking = os.path.join(self.dest, "BLOCK_FF.txt")

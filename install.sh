@@ -217,18 +217,36 @@ install_app_launcher_entry() {
   local apps_dir="${HOME}/.local/share/applications"
   local desktop_dest="${apps_dir}/glass-tetris.desktop"
   local icon_src="${DEST}/assets/glass-tetris.svg"
-  local tmp_desktop
+  local tmp_desktop icon_dir
 
   if [[ -f "$icon_src" ]]; then
-    mkdir -p "$(dirname "$icon_dest")"
-    cp -f "$icon_src" "$icon_dest"
+    set +e
+    icon_dir="$(dirname "$icon_dest")"
+    if ! mkdir -p "$icon_dir"; then
+      warn "Could not create $icon_dir; skipping launcher icon install"
+    elif ! cp -f "$icon_src" "$icon_dest"; then
+      warn "Could not copy icon to $icon_dest; launcher entry will still be attempted"
+    fi
+    set -e
   else
     warn "Icon not found at $icon_src; launcher entry will still be written"
   fi
 
-  mkdir -p "$apps_dir"
-  tmp_desktop="$(mktemp "${apps_dir}/glass-tetris.desktop.XXXXXX")"
-  cat >"$tmp_desktop" <<EOF
+  set +e
+  if ! mkdir -p "$apps_dir"; then
+    warn "Could not create $apps_dir; skipping desktop launcher entry"
+    set -e
+    return 0
+  fi
+
+  tmp_desktop="$(mktemp "${apps_dir}/glass-tetris.desktop.XXXXXX" 2>/dev/null)"
+  if [[ -z "${tmp_desktop:-}" || ! -e "$tmp_desktop" ]]; then
+    warn "Could not create temporary desktop entry file in $apps_dir; skipping launcher entry"
+    set -e
+    return 0
+  fi
+
+  if ! cat >"$tmp_desktop" <<EOF
 [Desktop Entry]
 Version=1.0
 Type=Application
@@ -240,8 +258,27 @@ Terminal=false
 Categories=Game;
 Keywords=tetris;widget;desktop;glass;game;
 EOF
-  chmod 644 "$tmp_desktop"
-  mv -f "$tmp_desktop" "$desktop_dest"
+  then
+    warn "Could not write desktop entry; skipping launcher entry"
+    rm -f "$tmp_desktop"
+    set -e
+    return 0
+  fi
+
+  if ! chmod 644 "$tmp_desktop"; then
+    warn "Could not chmod temporary desktop entry; skipping launcher entry"
+    rm -f "$tmp_desktop"
+    set -e
+    return 0
+  fi
+
+  if ! mv -f "$tmp_desktop" "$desktop_dest"; then
+    warn "Could not install desktop entry to $desktop_dest"
+    rm -f "$tmp_desktop"
+    set -e
+    return 0
+  fi
+  set -e
 
   if command -v update-desktop-database >/dev/null 2>&1; then
     if ! update-desktop-database "$apps_dir" 2>/dev/null; then
