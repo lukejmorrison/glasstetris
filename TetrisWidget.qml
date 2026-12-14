@@ -95,7 +95,7 @@ PanelWindow {
   exclusiveZone: 0
 
   WlrLayershell.namespace: "omarchy-tetris"
-  WlrLayershell.layer: alwaysOnTop ? WlrLayer.Top : WlrLayer.Bottom
+  WlrLayershell.layer: alwaysOnTop ? WlrLayer.Overlay : WlrLayer.Bottom
   WlrLayershell.keyboardFocus: (!widgetVisible || !startupSettled || releasingFocus)
     ? WlrKeyboardFocus.None
     : WlrKeyboardFocus.OnDemand
