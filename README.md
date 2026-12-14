@@ -10,7 +10,7 @@ A modern, frosted-glass mini Tetris desktop widget built as a native **Omarchy S
 curl -fsSL https://raw.githubusercontent.com/lukejmorrison/glasstetris/main/install.sh | bash
 ```
 
-This clones or updates `~/.config/omarchy/plugins/tonydeagle.tetris` from GitHub (`main` by default), prints the installed commit, enables the Omarchy plugin when `omarchy` is available, reloads shell plugins when possible, and installs SuperCollider via `pacman` when needed. **Rerun the same command anytime to fast-forward an existing install.**
+This clones or updates `~/.config/omarchy/plugins/tonydeagle.tetris` from GitHub (`main` by default), prints the installed commit, enables the Omarchy plugin when `omarchy` is available, reloads shell plugins when possible, and installs SuperCollider via `pacman` when needed. **Rerun the same command anytime to fast-forward an existing install** (the plugin checkout must already be on the tracked branch—if you are on another branch, the installer refuses and tells you to `git switch main` first).
 
 Override defaults with environment variables:
 

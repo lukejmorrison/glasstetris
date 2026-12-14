@@ -112,6 +112,9 @@ class InstallShTest(unittest.TestCase):
             check=False,
         )
 
+    def _git(self, *args, cwd=None):
+        return subprocess.check_output(["git", *args], cwd=cwd or self.dest, text=True).strip()
+
     def test_fresh_clone_enables_and_prints_sha(self):
         result = self.run_install()
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
@@ -172,24 +175,9 @@ class InstallShTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertTrue(os.path.isfile(os.path.join(self.dest, "GITHUB.txt")))
 
-    def test_diverged_local_main_on_feature_branch_refuses_and_stays_put(self):
+    def test_feature_branch_refuses_without_changing_branches(self):
         self.run_install()
-        with open(os.path.join(self.dest, "LOCAL_MAIN.txt"), "w", encoding="utf-8") as handle:
-            handle.write("only local\n")
-        subprocess.check_call(["git", "add", "LOCAL_MAIN.txt"], cwd=self.dest)
-        subprocess.check_call(
-            [
-                "git",
-                "-c",
-                "user.name=Test",
-                "-c",
-                "user.email=t@test",
-                "commit",
-                "-m",
-                "local main",
-            ],
-            cwd=self.dest,
-        )
+        main_sha = self._git("rev-parse", "main")
         subprocess.check_call(["git", "switch", "-c", "feature/local"], cwd=self.dest)
         with open(os.path.join(self.dest, "feature.txt"), "w", encoding="utf-8") as handle:
             handle.write("stay\n")
@@ -207,9 +195,7 @@ class InstallShTest(unittest.TestCase):
             ],
             cwd=self.dest,
         )
-        feature_sha = subprocess.check_output(
-            ["git", "rev-parse", "HEAD"], cwd=self.dest, text=True
-        ).strip()
+        feature_sha = self._git("rev-parse", "HEAD")
         marker = os.path.join(self.content, "UPSTREAM_ONLY.txt")
         with open(marker, "w", encoding="utf-8") as handle:
             handle.write("upstream\n")
@@ -230,25 +216,19 @@ class InstallShTest(unittest.TestCase):
         subprocess.check_call(["git", "push", "origin", "main"], cwd=self.content)
         result = self.run_install()
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("diverged", result.stderr + result.stdout)
-        self.assertEqual(
-            subprocess.check_output(
-                ["git", "branch", "--show-current"], cwd=self.dest, text=True
-            ).strip(),
-            "feature/local",
-        )
-        self.assertEqual(
-            subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=self.dest, text=True).strip(),
-            feature_sha,
-        )
+        combined = result.stderr + result.stdout
+        self.assertIn("is on branch feature/local", combined)
+        self.assertIn("switch to main", combined)
+        self.assertEqual(self._git("branch", "--show-current"), "feature/local")
+        self.assertEqual(self._git("rev-parse", "HEAD"), feature_sha)
+        self.assertEqual(self._git("rev-parse", "main"), main_sha)
         self.assertFalse(os.path.isfile(os.path.join(self.dest, "UPSTREAM_ONLY.txt")))
 
-    def test_local_feature_branch_stays_when_updating_from_other_branch(self):
+    def test_diverged_main_refuses_and_keeps_local_commit(self):
         self.run_install()
-        subprocess.check_call(["git", "switch", "-c", "feature/local"], cwd=self.dest)
-        with open(os.path.join(self.dest, "feature.txt"), "w", encoding="utf-8") as handle:
-            handle.write("stay\n")
-        subprocess.check_call(["git", "add", "feature.txt"], cwd=self.dest)
+        with open(os.path.join(self.dest, "LOCAL_ONLY.txt"), "w", encoding="utf-8") as handle:
+            handle.write("local\n")
+        subprocess.check_call(["git", "add", "LOCAL_ONLY.txt"], cwd=self.dest)
         subprocess.check_call(
             [
                 "git",
@@ -258,28 +238,35 @@ class InstallShTest(unittest.TestCase):
                 "user.email=t@test",
                 "commit",
                 "-m",
-                "feature",
+                "local",
             ],
             cwd=self.dest,
         )
-        feature_sha = subprocess.check_output(
-            ["git", "rev-parse", "feature/local"], cwd=self.dest, text=True
-        ).strip()
+        local_sha = self._git("rev-parse", "HEAD")
+        marker = os.path.join(self.content, "UPSTREAM_ONLY.txt")
+        with open(marker, "w", encoding="utf-8") as handle:
+            handle.write("upstream\n")
+        subprocess.check_call(["git", "add", "UPSTREAM_ONLY.txt"], cwd=self.content)
+        subprocess.check_call(
+            [
+                "git",
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=t@test",
+                "commit",
+                "-m",
+                "upstream",
+            ],
+            cwd=self.content,
+        )
+        subprocess.check_call(["git", "push", "origin", "main"], cwd=self.content)
         result = self.run_install()
-        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
-        still_on_main = (
-            subprocess.check_output(
-                ["git", "branch", "--show-current"], cwd=self.dest, text=True
-            ).strip()
-            == "main"
-        )
-        self.assertTrue(still_on_main)
-        subprocess.check_call(["git", "switch", "feature/local"], cwd=self.dest)
-        self.assertEqual(
-            subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=self.dest, text=True).strip(),
-            feature_sha,
-        )
-        self.assertTrue(os.path.isfile(os.path.join(self.dest, "feature.txt")))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Could not fast-forward", result.stderr + result.stdout)
+        self.assertEqual(self._git("rev-parse", "HEAD"), local_sha)
+        self.assertTrue(os.path.isfile(os.path.join(self.dest, "LOCAL_ONLY.txt")))
+        self.assertFalse(os.path.isfile(os.path.join(self.dest, "UPSTREAM_ONLY.txt")))
 
     def test_untracked_pycache_does_not_block_update(self):
         self.run_install()
@@ -299,6 +286,66 @@ class InstallShTest(unittest.TestCase):
         result = self.run_install()
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertTrue(os.path.isfile(os.path.join(self.dest, "CACHE_OK.txt")))
+
+    def test_supercollider_no_tty_skips_sudo_and_prints_manual_command(self):
+        sc_bin = os.path.join(self._work, "sc-stubs")
+        os.makedirs(sc_bin, exist_ok=True)
+        sc_log = os.path.join(self._work, "sc-stub.log")
+        stubs = {
+            "omarchy": textwrap.dedent(
+                f"""\
+                #!/usr/bin/env bash
+                echo "omarchy $*" >> "{sc_log}"
+                exit 0
+                """
+            ),
+            "qs": textwrap.dedent(
+                f"""\
+                #!/usr/bin/env bash
+                echo "qs $*" >> "{sc_log}"
+                exit 0
+                """
+            ),
+            "pacman": textwrap.dedent(
+                f"""\
+                #!/usr/bin/env bash
+                echo "PACMAN_STUB $*" >> "{sc_log}"
+                exit 0
+                """
+            ),
+            "sudo": textwrap.dedent(
+                f"""\
+                #!/usr/bin/env bash
+                echo "SUDO_STUB $*" >> "{sc_log}"
+                exit 0
+                """
+            ),
+        }
+        for name, body in stubs.items():
+            path = os.path.join(sc_bin, name)
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(body)
+            os.chmod(path, 0o755)
+
+        git_bin = os.path.dirname(shutil.which("git") or "/usr/bin/git")
+        minimal_path = os.pathsep.join([sc_bin, git_bin, "/usr/bin", "/bin"])
+        env = {k: v for k, v in self.env.items() if k != "GLASSTETRIS_SKIP_SC"}
+        env["PATH"] = minimal_path
+        result = subprocess.run(
+            ["setsid", "-w", "bash", INSTALL_SH],
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        combined = result.stderr + result.stdout
+        self.assertIn("sudo pacman -S --needed supercollider", combined)
+        with open(sc_log, encoding="utf-8") as handle:
+            stub_log = handle.read()
+        self.assertNotIn("SUDO_STUB", stub_log)
+        self.assertNotIn("PACMAN_STUB", stub_log)
 
 
 if __name__ == "__main__":

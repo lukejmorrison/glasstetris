@@ -49,40 +49,42 @@ tracked_changes_in() {
 }
 
 find_fetch_remote() {
-  local url="$1"
+  local dir="$1"
+  local url="$2"
   local name fetch_url origin_url
   origin_url=""
-  if origin_url="$(git remote get-url origin 2>/dev/null)" && repo_urls_match "$origin_url" "$url"; then
+  if origin_url="$(git -C "$dir" remote get-url origin 2>/dev/null)" && repo_urls_match "$origin_url" "$url"; then
     printf '%s' "origin"
     return 0
   fi
   while IFS= read -r name; do
     [[ -z "$name" ]] && continue
-    fetch_url="$(git remote get-url "$name")"
+    fetch_url="$(git -C "$dir" remote get-url "$name")"
     if repo_urls_match "$fetch_url" "$url"; then
       printf '%s' "$name"
       return 0
     fi
-  done < <(git remote)
+  done < <(git -C "$dir" remote)
   printf '%s' ""
 }
 
 ensure_fetch_remote() {
-  local url="$1"
+  local dir="$1"
+  local url="$2"
   local remote existing_url
-  remote="$(find_fetch_remote "$url")"
+  remote="$(find_fetch_remote "$dir" "$url")"
   if [[ -n "$remote" ]]; then
     printf '%s' "$remote"
     return 0
   fi
-  if existing_url="$(git remote get-url glasstetris-upstream 2>/dev/null)"; then
+  if existing_url="$(git -C "$dir" remote get-url glasstetris-upstream 2>/dev/null)"; then
     if repo_urls_match "$existing_url" "$url"; then
       printf '%s' "glasstetris-upstream"
       return 0
     fi
     die "Remote glasstetris-upstream points at $existing_url but installer expects $url; fix remotes manually"
   fi
-  git remote add glasstetris-upstream "$url"
+  git -C "$dir" remote add glasstetris-upstream "$url"
   printf '%s' "glasstetris-upstream"
 }
 
@@ -93,7 +95,7 @@ clone_fresh() {
 }
 
 update_existing_repo() {
-  local remote current_branch local_sha
+  local remote current_branch
 
   if ! git -C "$DEST" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     die "$DEST exists but is not a git repository; move it aside or set GLASSTETRIS_DIR"
@@ -103,30 +105,21 @@ update_existing_repo() {
     die "Working tree has uncommitted tracked changes in $DEST; commit or stash before updating"
   fi
 
-  pushd "$DEST" >/dev/null
-  remote="$(ensure_fetch_remote "$REPO_URL")"
-  log "Fetching $BRANCH from remote $remote"
-  git fetch "$remote" "$BRANCH"
-
-  current_branch="$(git branch --show-current)"
-  if [[ "$current_branch" == "$BRANCH" ]]; then
-    if ! git merge --ff-only "$remote/$BRANCH"; then
-      die "Branch $BRANCH has diverged from $remote/$BRANCH; resolve manually (no reset performed)"
+  current_branch="$(git -C "$DEST" branch --show-current)"
+  if [[ "$current_branch" != "$BRANCH" ]]; then
+    if [[ -z "$current_branch" ]]; then
+      die "$DEST is not on $BRANCH (detached HEAD); switch to $BRANCH (git -C $DEST switch $BRANCH) and rerun"
     fi
-  else
-    if git show-ref --verify --quiet "refs/heads/$BRANCH"; then
-      if git merge-base --is-ancestor "$BRANCH" "$remote/$BRANCH"; then
-        git fetch "$remote" "$BRANCH:$BRANCH"
-        git switch "$BRANCH"
-      else
-        die "Local branch $BRANCH has diverged from $remote/$BRANCH; stay on $current_branch, resolve manually"
-      fi
-    else
-      git branch --track "$BRANCH" "$remote/$BRANCH"
-      git switch "$BRANCH"
-    fi
+    die "$DEST is on branch $current_branch; switch to $BRANCH (git -C $DEST switch $BRANCH) and rerun"
   fi
-  popd >/dev/null
+
+  remote="$(ensure_fetch_remote "$DEST" "$REPO_URL")"
+  log "Fetching $BRANCH from remote $remote"
+  git -C "$DEST" fetch "$remote" "$BRANCH"
+
+  if ! git -C "$DEST" merge --ff-only "$remote/$BRANCH"; then
+    die "Could not fast-forward $BRANCH to $remote/$BRANCH (local commits diverged, or untracked files would be overwritten); nothing was reset"
+  fi
 }
 
 sync_plugin_sources() {
@@ -135,6 +128,7 @@ sync_plugin_sources() {
   else
     clone_fresh
   fi
+  local local_sha
   local_sha="$(git -C "$DEST" rev-parse --short HEAD)"
   log "Installed revision: $local_sha"
 }
